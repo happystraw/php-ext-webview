@@ -49,9 +49,33 @@ jobs:
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.17.1
+      - name: Cache xwin
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/phpz/tools/xwin
+          key: xwin-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build.sh') }}
+      - name: Cache prepared Windows SDK and MSVC libraries
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/phpz/sdk/msvc
+          key: >-
+            msvc-x64-${{ runner.os }}-${{ runner.arch }}-${{ (startsWith(matrix.php, '8.2.') || startsWith(matrix.php, '8.3.')) && 'vs16' || (startsWith(matrix.php, '8.4.') || startsWith(matrix.php, '8.5.')) && 'vs17' || 'vs18' }}-${{ hashFiles('scripts/build.sh') }}
+      - name: Cache Windows PHP NTS SDK
+        if: inputs.mode != 'zts'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/phpz/sdk/php/${{ matrix.php }}/x86_64-windows-msvc/nts
+          key: php-sdk-${{ runner.os }}-windows-x64-${{ matrix.php }}-nts-${{ hashFiles('scripts/build.sh') }}
+      - name: Cache Windows PHP ZTS SDK
+        if: inputs.mode != 'nts'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/phpz/sdk/php/${{ matrix.php }}/x86_64-windows-msvc/zts
+          key: php-sdk-${{ runner.os }}-windows-x64-${{ matrix.php }}-zts-${{ hashFiles('scripts/build.sh') }}
       - name: Cross-compile Windows x64 DLLs
         env:
           PHP_VERSION: ${{ matrix.php }}
+          PHPZ_CACHE_DIR: ${{ runner.temp }}/phpz
           PHP_MODE: ${{ inputs.mode || 'both' }}
         run: |
           for mode in nts zts; do

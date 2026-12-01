@@ -25,6 +25,9 @@ def craft(version, extensions, mode, sapis, gui):
         "debug": True,
         "build-options": options,
     }
+    if os.name == "nt":
+        # The workflow runs doctor separately so its MSYS2 PATH changes stay in that process.
+        config["craft-options"] = {"doctor": False}
     # Write YAML scalars and lists using JSON quoting, also supported by Symfony YAML.
     (SPC / "craft.yml").write_text(
         "".join(f"{key}: {json.dumps(value)}\n" for key, value in config.items()),

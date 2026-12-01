@@ -4,8 +4,7 @@
     "type": "php-ext",
     "license": "MIT",
     "require": {
-        "php": ">=8.2 <8.7",
-        "php-64bit": "*"
+        "php": ">=8.2 <8.7"
     },
     "php-ext": {
         "extension-name": "webview",

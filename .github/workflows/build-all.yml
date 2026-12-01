@@ -54,9 +54,6 @@ jobs:
           repository: crazywhalecc/static-php-cli
           ref: 2729414226db9974718edee6fc013f71b84b2e46
           path: spc
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.17.1
@@ -92,6 +89,21 @@ jobs:
       - name: Install SPC dependencies
         working-directory: spc
         run: composer install --no-dev --prefer-dist --no-interaction
+      - name: Prepare SPC Windows tools before starting the build
+        if: runner.os == 'Windows'
+        working-directory: spc
+        shell: pwsh
+        run: |
+          php bin/spc doctor --auto-fix --no-interaction --no-ansi -vvv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Test-Path 'downloads/.vcenv-cache') {
+            $pathLine = Get-Content 'downloads/.vcenv-cache' | Where-Object { $_ -match '^Path=' } | Select-Object -First 1
+            if ($pathLine) {
+              $env:Path = $pathLine.Substring(5)
+              Write-Host 'Linker search order in the cached Visual Studio environment:'
+              where.exe link.exe
+            }
+          }
       - name: Build, test and package CLI and Micro
         env:
           PHP_SERIES: ${{ inputs.php-version }}
@@ -103,7 +115,7 @@ jobs:
           WEBVIEW_TEST_GUI: '1'
           REPORT_EXIT_STATUS: '1'
           SPC_ENABLE_LOG_FILE: '1'
-        run: python .github/spc/build-runtime.py
+        run: php .github/spc/build-runtime.php
       - name: Upload tested executables
         uses: actions/upload-artifact@v4
         with:

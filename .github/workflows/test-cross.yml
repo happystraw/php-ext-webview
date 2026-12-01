@@ -1,0 +1,94 @@
+name: Cross-compiled PHP extension tests
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Target platform
+        type: choice
+        default: windows-x64
+        options: [windows-x64]
+      php:
+        description: PHP version (auto follows the full switch)
+        type: choice
+        default: auto
+        options: [auto, '8.2.36', '8.3.37', '8.4.28', '8.5.13', '8.6.0']
+      mode:
+        description: PHP thread safety
+        type: choice
+        default: both
+        options: [both, nts, zts]
+      full:
+        description: Test all pinned PHP versions when PHP is auto
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Linux to ${{ inputs.target || 'windows-x64' }} / PHP ${{ matrix.php }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        php: &versions ${{ fromJSON(inputs.php && inputs.php != 'auto' && format('["{0}"]', inputs.php) || inputs.full && '["8.2.36","8.3.37","8.4.28","8.5.13","8.6.0"]' || '["8.6.0"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Cross-compile Windows x64 DLLs
+        env:
+          PHP_VERSION: ${{ matrix.php }}
+          PHP_MODE: ${{ inputs.mode || 'both' }}
+        run: |
+          for mode in nts zts; do
+            if [[ "$PHP_MODE" != both && "$PHP_MODE" != "$mode" ]]; then continue; fi
+            ./scripts/build.sh --target x86_64-windows-msvc --php-version "$PHP_VERSION" "--$mode" -- -Doptimize=ReleaseSafe
+            install -Dm644 modules/php_webview.dll "dist/$mode/php_webview.dll"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.target || 'windows-x64' }}-php-${{ matrix.php }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  phpt:
+    name: ${{ inputs.target || 'windows-x64' }} PHPT / PHP ${{ matrix.php }}
+    needs: build
+    runs-on: ${{ matrix.php == '8.6.0' && 'windows-2025-vs2026' || 'windows-2022' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        php: *versions
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.target || 'windows-x64' }}-php-${{ matrix.php }}
+          path: dist
+      - name: Download the matching PHPT runner
+        shell: bash
+        env:
+          PHP_VERSION: ${{ matrix.php }}
+        run: curl -fLsS --retry 3 "https://raw.githubusercontent.com/php/php-src/php-$PHP_VERSION/run-tests.php" -o run-tests.php
+      - name: Test NTS DLL
+        if: inputs.mode != 'zts'
+        uses: ./.github/actions/test-windows-dll
+        with:
+          php: ${{ matrix.php }}
+          mode: nts
+      - name: Test ZTS DLL
+        if: inputs.mode != 'nts'
+        uses: ./.github/actions/test-windows-dll
+        with:
+          php: ${{ matrix.php }}
+          mode: zts

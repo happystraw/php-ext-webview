@@ -33,16 +33,19 @@ jobs:
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.17.1
-      - name: Build with the first stable SDK of this PHP minor
+      - name: Build with the minimum compatible Windows PHP SDK
         env:
           PHP_VERSION: ${{ matrix.php }}
           MODE: ${{ matrix.mode }}
         run: |
           minor=${PHP_VERSION%.*}
+          sdk_version="$minor.0"
+          # PHP 8.5.6 fixed the Windows dllimport declaration for zend_ce_closure.
+          if [[ "$minor" == 8.5 ]]; then sdk_version=8.5.6; fi
           case "$minor" in 8.[23]) vs=16 ;; 8.[45]) vs=17 ;; 8.6) vs=18 ;; esac
           flag=--nts
           if [[ "$MODE" == ts ]]; then flag=--zts; fi
-          ./scripts/build.sh --target x86_64-windows-msvc --php-version "$minor.0" "$flag" -- -Doptimize=ReleaseSafe
+          ./scripts/build.sh --target x86_64-windows-msvc --php-version "$sdk_version" "$flag" -- -Doptimize=ReleaseSafe
           version=$(sed -n 's/.*\.version = "\([^"]*\)".*/\1/p' build.zig.zon)
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then version=$GITHUB_REF_NAME; fi
           name="php_webview-$version-$minor-$MODE-vs$vs-x86_64"

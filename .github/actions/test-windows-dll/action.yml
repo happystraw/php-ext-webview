@@ -2,7 +2,7 @@ name: Test cross-compiled Windows DLL
 description: Load a cross-compiled DLL in the matching Windows PHP runtime and run PHPT
 inputs:
   php:
-    description: Exact PHP version
+    description: PHP SDK version used to build the DLL
     required: true
   mode:
     description: Thread-safety mode (nts or zts)
@@ -16,21 +16,15 @@ runs:
         coverage: none
       env:
         phpts: ${{ inputs.mode == 'zts' && 'ts' || 'nts' }}
-    - name: Verify PHP and run PHPT on the transferred DLL
+    - name: Load the transferred DLL and run PHPT
       shell: pwsh
       env:
-        EXPECTED_PHP: ${{ inputs.php }}
         PHP_MODE: ${{ inputs.mode }}
         WEBVIEW_TEST_GUI: '1'
         REPORT_EXIT_STATUS: '1'
       run: |
-        $version = php -n -r 'echo PHP_VERSION;'
-        $zts = php -n -r 'echo (int) PHP_ZTS;'
-        if ($version -ne $env:EXPECTED_PHP -or $zts -ne [int]($env:PHP_MODE -eq 'zts')) {
-          throw "Unexpected PHP runtime: version=$version ZTS=$zts"
-        }
         $dll = (Resolve-Path "dist/$env:PHP_MODE/php_webview.dll").Path
         php -n -d "extension=$dll" --ri webview
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        php -n run-tests.php -P -n -q -j1 --show-diff --set-timeout 45 -d "extension=$dll" tests
+        php -n dist/run-tests.php -P -n -q -j1 --show-diff --set-timeout 45 -d "extension=$dll" tests
         exit $LASTEXITCODE

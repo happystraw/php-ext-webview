@@ -88,6 +88,7 @@ jobs:
             mkdir -p "dist/$mode"
             cp modules/php_webview.dll "dist/$mode/"
           done
+          cp zig-pkg/phpz-*/tools/php/run-tests.php dist/run-tests.php
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.host }}-to-${{ inputs.target || 'windows-x64' }}-php-${{ matrix.php }}
@@ -99,7 +100,7 @@ jobs:
     name: Windows x64 PHPT / ${{ matrix.host }} build / PHP ${{ matrix.php }}
     needs: build
     if: ${{ !cancelled() }}
-    runs-on: ${{ matrix.php == '8.6.0' && 'windows-2025-vs2026' || 'windows-2022' }}
+    runs-on: ${{ startsWith(matrix.php, '8.6.') && 'windows-2025-vs2026' || 'windows-2022' }}
     timeout-minutes: 45
     strategy: *cross_strategy
     steps:
@@ -108,11 +109,6 @@ jobs:
         with:
           name: ${{ matrix.host }}-to-${{ inputs.target || 'windows-x64' }}-php-${{ matrix.php }}
           path: dist
-      - name: Download the matching PHPT runner
-        shell: bash
-        env:
-          PHP_VERSION: ${{ matrix.php }}
-        run: curl -fLsS --retry 3 "https://raw.githubusercontent.com/php/php-src/php-$PHP_VERSION/run-tests.php" -o run-tests.php
       - name: Test NTS DLL
         if: inputs.mode != 'zts'
         uses: ./.github/actions/test-windows-dll

@@ -2,9 +2,30 @@ name: PHP extension tests
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      full:
+        description: Run the full test matrix
+        type: boolean
+        default: false
+      platform:
+        description: Runner platform (Windows is x64)
+        type: choice
+        options: [all, ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-x64]
+      php:
+        description: PHP version (auto follows the full switch)
+        type: choice
+        options: [auto, '8.2', '8.3', '8.4', '8.5', '8.6']
+      build:
+        description: Build method (phpize is Linux/macOS only)
+        type: choice
+        options: [all, zig, phpize]
+      mode:
+        description: PHP thread safety
+        type: choice
+        options: [both, nts, zts]
   workflow_call:
     inputs:
       full:
@@ -20,15 +41,18 @@ permissions:
 
 jobs:
   phpt:
-    name: ${{ matrix.os }} / PHP ${{ matrix.php }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    name: ${{ matrix.os }} / PHP ${{ matrix.php }} / ${{ matrix.build }}
+    runs-on: ${{ matrix.os == 'windows-x64' && (matrix.php == '8.6' && 'windows-2025-vs2026' || 'windows-2022') || matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: >-
-        ${{ fromJSON(inputs.full &&
-          '{"os":["ubuntu-24.04","ubuntu-24.04-arm","macos-15","macos-15-intel","windows-2022"],"php":["8.2","8.3","8.4","8.5","8.6"]}' ||
-          '{"os":["ubuntu-24.04"],"php":["8.2","8.5","8.6"],"include":[{"os":"macos-15","php":"8.5"},{"os":"windows-2022","php":"8.5"}]}') }}
+      matrix:
+        os: ${{ fromJSON(inputs.platform && inputs.platform != 'all' && format('["{0}"]', inputs.platform) || '["ubuntu-24.04","ubuntu-24.04-arm","macos-15","macos-15-intel","windows-x64"]') }}
+        php: ${{ fromJSON(inputs.php && inputs.php != 'auto' && format('["{0}"]', inputs.php) || inputs.full && '["8.2","8.3","8.4","8.5","8.6"]' || '["8.6"]') }}
+        build: ${{ fromJSON(inputs.build && inputs.build != 'all' && format('["{0}"]', inputs.build) || '["zig","phpize"]') }}
+        exclude:
+          - os: windows-x64
+            build: phpize
     env:
       WEBVIEW_TEST_GUI: '1'
       REPORT_EXIT_STATUS: '1'
@@ -37,38 +61,21 @@ jobs:
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.17.1
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: ${{ matrix.php }}
-          coverage: none
       - name: Install WebKitGTK and virtual display
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev xvfb xauth
-      - name: Test Linux extension under X11
-        if: runner.os == 'Linux'
-        env:
-          GDK_BACKEND: x11
-        run: |
-          xvfb-run -a zig build run-tests -Dphp-include-dir="$(php-config --include-dir)" -- -n -j1 --set-timeout 45 tests
-          php -n -d extension=./modules/webview.so --ri webview
-      - name: Test macOS extension with the runner SDK
-        if: runner.os == 'macOS'
-        run: |
-          zig build run-tests -Dphp-include-dir="$(php-config --include-dir)" -Dmacos-sdk="$(xcrun --show-sdk-path)" -- -n -j1 --set-timeout 45 tests
-          php -n -d extension=./modules/webview.so --ri webview
-      - name: Test Windows extension with the matching MSVC PHP SDK
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $version = php -n -r 'echo PHP_VERSION;'
-          $zts = (php -n -r 'echo PHP_ZTS;') -eq '1'
-          ./scripts/build.ps1 -Target x86_64-windows-msvc -PhpVersion $version -Zts:$zts -ZigArgs @('run-tests','--','-n','-j1','--set-timeout','45','tests')
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          php -n -d extension=./modules/php_webview.dll --ri webview
+      - name: Build and test NTS
+        if: inputs.mode != 'zts'
+        id: nts
+        uses: ./.github/actions/test-native
+        with:
+          php: ${{ matrix.php }}
+          build: ${{ matrix.build }}
+          mode: nts
       - name: Verify a clean PIE source installation
-        if: matrix.php == '8.5' && (matrix.os == 'ubuntu-24.04' || (inputs.full && runner.os != 'Windows'))
+        if: steps.nts.outcome == 'success' && matrix.build == 'phpize' && ((inputs.full && matrix.php == '8.5') || (!inputs.full && matrix.os == 'ubuntu-24.04'))
         shell: bash
         run: |
           archive="$RUNNER_TEMP/pie-source"
@@ -82,3 +89,11 @@ jobs:
           mkdir -p "$extension_dir"
           php "$RUNNER_TEMP/pie.phar" install --no-interaction --skip-enable-extension
           php -n -d "extension=$extension_dir/webview.so" --ri webview
+      - name: Build and test ZTS
+        if: inputs.mode != 'nts'
+        id: ts
+        uses: ./.github/actions/test-native
+        with:
+          php: ${{ steps.nts.outputs.version || matrix.php }}
+          build: ${{ matrix.build }}
+          mode: ts

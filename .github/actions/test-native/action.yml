@@ -1,0 +1,82 @@
+name: Test native PHP extension
+description: Build and run PHPT against one PHP thread-safety mode
+inputs:
+  php:
+    description: PHP version
+    required: true
+  mode:
+    description: PHP thread-safety mode (nts or ts)
+    required: true
+  build:
+    description: Build entry point (zig or phpize)
+    required: true
+outputs:
+  version:
+    description: Installed PHP patch version
+    value: ${{ steps.setup.outputs.php-version }}
+runs:
+  using: composite
+  steps:
+    - uses: shivammathur/setup-php@v2
+      id: setup
+      with:
+        php-version: ${{ inputs.php }}
+        coverage: none
+      env:
+        phpts: ${{ inputs.mode }}
+    - name: Verify PHP mode and prepare fresh sources
+      shell: bash
+      env:
+        PHP_MODE: ${{ inputs.mode }}
+        EXPECTED_PHP: ${{ inputs.php }}
+      run: |
+        php -n -r 'exit((PHP_ZTS ? "ts" : "nts") === getenv("PHP_MODE") ? 0 : 1);'
+        actual=$(php -n -r 'echo PHP_VERSION;')
+        [[ "$actual" == "$EXPECTED_PHP" || "$actual" == "$EXPECTED_PHP".* ]]
+        mkdir "native-$PHP_MODE"
+        git archive HEAD | tar -x -C "native-$PHP_MODE"
+    - name: Test Linux extension under X11
+      if: runner.os == 'Linux' && inputs.build == 'zig'
+      shell: bash
+      env:
+        GDK_BACKEND: x11
+      working-directory: native-${{ inputs.mode }}
+      run: |
+        xvfb-run -a zig build run-tests -Dphp-include-dir="$(php-config --include-dir)" -- -n -j1 --set-timeout 45 tests
+        php -n -d extension=./modules/webview.so --ri webview
+    - name: Test macOS extension with the runner SDK
+      if: runner.os == 'macOS' && inputs.build == 'zig'
+      shell: bash
+      working-directory: native-${{ inputs.mode }}
+      run: |
+        zig build run-tests -Dphp-include-dir="$(php-config --include-dir)" -Dmacos-sdk="$(xcrun --show-sdk-path)" -- -n -j1 --set-timeout 45 tests
+        php -n -d extension=./modules/webview.so --ri webview
+    - name: Build with phpize and run PHPT
+      if: inputs.build == 'phpize'
+      shell: bash
+      working-directory: native-${{ inputs.mode }}
+      run: |
+        if [[ "$RUNNER_OS" == macOS ]]; then
+          export WEBVIEW_ZIG_FLAGS="-Doptimize=ReleaseSafe -Dmacos-sdk=$(xcrun --show-sdk-path)"
+        fi
+        phpize
+        ./configure --enable-webview
+        make
+        module="$PWD/modules/webview.so"
+        php -n -d "extension=$module" --ri webview
+        display=()
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          export GDK_BACKEND=x11
+          display=(xvfb-run -a)
+        fi
+        "${display[@]}" php -n run-tests.php -P -n -q -j1 --show-diff --set-timeout 45 -d "extension=$module" tests
+    - name: Test Windows extension with the matching MSVC PHP SDK
+      if: runner.os == 'Windows'
+      shell: pwsh
+      working-directory: native-${{ inputs.mode }}
+      run: |
+        $version = php -n -r 'echo PHP_VERSION;'
+        $zts = (php -n -r 'echo PHP_ZTS;') -eq '1'
+        ./scripts/build.ps1 -Target x86_64-windows-msvc -PhpVersion $version -Zts:$zts -ZigArgs @('run-tests','--','-n','-j1','--set-timeout','45','tests')
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        php -n -d extension=./modules/php_webview.dll --ri webview

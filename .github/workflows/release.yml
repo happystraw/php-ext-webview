@@ -31,12 +31,6 @@ jobs:
     with:
       full: true
 
-  cross:
-    needs: version
-    uses: ./.github/workflows/test-cross.yml
-    with:
-      full: true
-
   runtime:
     needs: version
     name: Minimal CLI and Micro / ${{ matrix.platform }}
@@ -111,14 +105,9 @@ jobs:
           if-no-files-found: error
 
   verify-assets:
-    needs: [test, cross, runtime]
+    needs: [test, runtime]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: pie-*
-          path: assets
-          merge-multiple: true
       - uses: actions/download-artifact@v4
         with:
           pattern: runtime-*
@@ -127,16 +116,12 @@ jobs:
       - name: Verify release archives
         run: |
           shopt -s nullglob
-          dlls=(assets/php_webview-*.zip)
           runtimes=(assets/webview-*.tar.gz)
-          test "${#dlls[@]}" -eq 10
           test "${#runtimes[@]}" -eq 5
       - uses: actions/upload-artifact@v4
         with:
           name: release-assets
-          path: |
-            assets/php_webview-*.zip
-            assets/webview-*.tar.gz
+          path: assets/webview-*.tar.gz
           if-no-files-found: error
           compression-level: 0
           overwrite: true
@@ -155,4 +140,4 @@ jobs:
       - name: Publish verified archives
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes assets/*.zip assets/*.tar.gz
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes assets/*.tar.gz

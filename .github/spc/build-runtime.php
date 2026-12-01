@@ -2,21 +2,48 @@
 
 declare(strict_types=1);
 
-use Symfony\Component\Filesystem\Filesystem;
-use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
 
 $root = dirname(__DIR__, 2);
 $spc = $root . '/spc';
 require $spc . '/vendor/autoload.php';
 
-function run(array $args, string $cwd, array $env = []): void
+function run(array $args, string $cwd, array $env = [], bool $capture = false, ?int $timeout = null): string
 {
-    $process = new Process($args, $cwd, $env, timeout: null);
-    $process->disableOutput();
-    $process->mustRun(static function (string $type, string $text): void {
-        fwrite($type === Process::ERR ? STDERR : STDOUT, $text);
-    });
+    $pipes = [];
+    $process = proc_open($args, [STDIN, $capture ? ['pipe', 'w'] : STDOUT, STDERR], $pipes, $cwd,
+        $env ? array_replace(getenv(), $env) : null, ['bypass_shell' => true]);
+    if (!is_resource($process)) {
+        throw new RuntimeException("Could not start $args[0]");
+    }
+    $output = '';
+    if ($capture) {
+        $output = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+    }
+    if ($timeout !== null) {
+        $deadline = time() + $timeout;
+        while (proc_get_status($process)['running']) {
+            if (time() >= $deadline) {
+                proc_terminate($process);
+                proc_close($process);
+                throw new RuntimeException("$args[0] timed out");
+            }
+            usleep(100000);
+        }
+    }
+    $status = proc_close($process);
+    if ($status !== 0) {
+        throw new RuntimeException("$args[0] exited with status $status");
+    }
+    return $output;
+}
+
+function copyExecutable(string $source, string $target): void
+{
+    if (!copy($source, $target) || (PHP_OS_FAMILY !== 'Windows' && !chmod($target, 0755))) {
+        throw new RuntimeException("Could not copy $source to $target");
+    }
 }
 
 function verifyRuntime(string $json, string $requested, string $mode): string
@@ -48,12 +75,10 @@ function probeMicro(string $stub, string $scratch, bool $windows, bool $gui): st
     }
     $probe = $scratch . ($windows ? '/probe.exe' : '/probe');
     $result = $scratch . ($gui ? '/gui.json' : '/console.json');
-    $fs = new Filesystem();
-    $fs->copy($stub, $probe, true);
-    $fs->appendToFile($probe, '<?php file_put_contents(getenv("SPC_PROBE"), json_encode([PHP_VERSION, PHP_ZTS, phpversion("webview")]));');
-    $fs->chmod($probe, 0755);
-    (new Process([$probe], $scratch, ['SPC_PROBE' => $result], timeout: 60))->mustRun();
-    return $fs->readFile($result);
+    copyExecutable($stub, $probe);
+    file_put_contents($probe, '<?php file_put_contents(getenv("SPC_PROBE"), json_encode([PHP_VERSION, PHP_ZTS, phpversion("webview")]));', FILE_APPEND);
+    run([$probe], $scratch, ['SPC_PROBE' => $result], timeout: 60);
+    return file_get_contents($result);
 }
 
 $version = (string) getenv('PHP_SERIES');
@@ -79,70 +104,81 @@ $cli = in_array($sapi, ['all', 'cli'], true);
 $console = in_array($sapi, ['all', 'micro', 'micro-console'], true);
 $gui = $windows && in_array($sapi, ['all', 'micro', 'micro-gui'], true);
 
-$fs = new Filesystem();
-$url = getenv('GITHUB_SERVER_URL') . '/' . getenv('GITHUB_REPOSITORY') . '/archive/' . getenv('GITHUB_SHA') . '.tar.gz';
-$template = $fs->readFile(__DIR__ . '/ext-webview.yml');
-$fs->dumpFile("$spc/config/pkg/ext/ext-webview.yml", str_replace('@ARCHIVE_URL@', $url, $template));
-$scratch = sys_get_temp_dir() . '/spc-runtime-' . bin2hex(random_bytes(8));
-$package = "$scratch/package";
-$fs->mkdir($package);
-
-try {
-    $actual = null;
-    foreach (['console' => $cli || $console, 'gui' => $gui] as $variant => $selected) {
-        if (!$selected) {
-            continue;
-        }
-        $guiBuild = $variant === 'gui';
-        $buildCli = ($cli || $phpt) && $actual === null;
-        $buildMicro = $console || $guiBuild;
-        $buildRoot = $spc . ($guiBuild ? '/buildroot-gui' : '/buildroot');
-        $source = $spc . ($guiBuild ? '/source-gui' : '/source');
-        $config = [
-            'php-version' => $actual ?? $version,
-            'extensions' => $extensions,
-            'sapi' => array_values(array_filter([$buildCli ? 'cli' : null, $buildMicro ? 'micro' : null])),
-            'debug' => true,
-            'build-options' => ['disable-opcache-jit' => true, 'enable-zts' => $mode === 'zts'],
-        ];
-        if ($windows) {
-            // The workflow runs doctor in its own process before starting craft.
-            $config['craft-options'] = ['doctor' => false];
-        }
-        if ($guiBuild) {
-            // The GUI probe reports to a file because the SPC smoke test expects stdout.
-            $config['build-options']['enable-micro-win32'] = true;
-            $config['build-options']['no-smoke-test'] = 'micro';
-        }
-        $fs->dumpFile("$spc/craft.yml", Yaml::dump($config, 3));
-        run([PHP_BINARY, 'bin/spc', 'craft', 'craft.yml'], $spc, ['BUILD_ROOT_PATH' => $buildRoot, 'SOURCE_PATH' => $source]);
-        if ($buildCli) {
-            $exe = $buildRoot . ($windows ? '/bin/php.exe' : '/bin/php');
-            $probe = new Process([$exe, '-n', '-r', 'echo json_encode([PHP_VERSION, PHP_ZTS, phpversion("webview")]);']);
-            $actual = verifyRuntime($probe->mustRun()->getOutput(), $version, $mode);
-            if ($phpt) {
-                $command = [PHP_BINARY, "$source/php-src/run-tests.php", '-p', $exe, '-n', '-q', '-j1',
-                    '--show-diff', '--set-timeout', '45', "$root/tests"];
-                if (str_starts_with($platform, 'linux-')) {
-                    array_unshift($command, 'xvfb-run', '-a');
-                }
-                run($command, $root, ['GDK_BACKEND' => 'x11']);
-            }
-            if ($cli) {
-                $fs->copy($exe, "$package/" . basename($exe));
-            }
-        }
-        if ($buildMicro) {
-            $stub = "$buildRoot/bin/micro.sfx";
-            $actual = verifyRuntime(probeMicro($stub, $scratch, $windows, $guiBuild), $actual ?? $version, $mode);
-            $fs->copy($stub, $windows ? "$package/micro-$variant.sfx" : "$package/micro.sfx");
-        }
-        $fs->mirror("$buildRoot/license", "$package/license");
+set_error_handler(static function (int $severity, string $message, string $file, int $line): bool {
+    if (!(error_reporting() & $severity)) {
+        return false;
     }
-    $fs->mkdir("$root/dist");
-    $archive = "$root/dist/php-$actual-$platform-$mode" . ($windows ? '.zip' : '.tar.gz');
-    run($windows ? ['tar.exe', '-a', '-cf', $archive, '.'] : ['tar', '-czf', $archive, '.'], $package);
-    echo "Created $archive\n";
-} finally {
-    $fs->remove($scratch);
+    throw new ErrorException($message, 0, $severity, $file, $line);
+}, E_WARNING);
+$url = getenv('GITHUB_SERVER_URL') . '/' . getenv('GITHUB_REPOSITORY') . '/archive/' . getenv('GITHUB_SHA') . '.tar.gz';
+$template = file_get_contents(__DIR__ . '/ext-webview.yml');
+file_put_contents("$spc/config/pkg/ext/ext-webview.yml", str_replace('@ARCHIVE_URL@', $url, $template));
+$scratch = (getenv('RUNNER_TEMP') ?: sys_get_temp_dir()) . '/spc-runtime-' . bin2hex(random_bytes(8));
+$package = "$scratch/package";
+mkdir($package, 0755, true);
+
+$actual = null;
+foreach (['console' => $cli || $console, 'gui' => $gui] as $variant => $selected) {
+    if (!$selected) {
+        continue;
+    }
+    $guiBuild = $variant === 'gui';
+    $buildCli = ($cli || $phpt) && $actual === null;
+    $buildMicro = $console || $guiBuild;
+    $buildRoot = $spc . ($guiBuild ? '/buildroot-gui' : '/buildroot');
+    $source = $spc . ($guiBuild ? '/source-gui' : '/source');
+    $config = [
+        'php-version' => $actual ?? $version,
+        'extensions' => $extensions,
+        'sapi' => array_values(array_filter([$buildCli ? 'cli' : null, $buildMicro ? 'micro' : null])),
+        'debug' => true,
+        'build-options' => ['disable-opcache-jit' => true, 'enable-zts' => $mode === 'zts'],
+    ];
+    if ($windows) {
+        // The workflow runs doctor in its own process before starting craft.
+        $config['craft-options'] = ['doctor' => false];
+    }
+    if ($guiBuild) {
+        // The GUI probe reports to a file because the SPC smoke test expects stdout.
+        $config['build-options']['enable-micro-win32'] = true;
+        $config['build-options']['no-smoke-test'] = 'micro';
+    }
+    file_put_contents("$spc/craft.yml", Yaml::dump($config, 3));
+    run([PHP_BINARY, 'bin/spc', 'craft', 'craft.yml'], $spc, ['BUILD_ROOT_PATH' => $buildRoot, 'SOURCE_PATH' => $source]);
+    if ($buildCli) {
+        $exe = $buildRoot . ($windows ? '/bin/php.exe' : '/bin/php');
+        $probe = run([$exe, '-n', '-r', 'echo json_encode([PHP_VERSION, PHP_ZTS, phpversion("webview")]);'], $root, capture: true);
+        $actual = verifyRuntime($probe, $version, $mode);
+        if ($phpt) {
+            $command = [PHP_BINARY, "$source/php-src/run-tests.php", '-p', $exe, '-n', '-q', '-j1',
+                '--show-diff', '--set-timeout', '45', "$root/tests"];
+            if (str_starts_with($platform, 'linux-')) {
+                array_unshift($command, 'xvfb-run', '-a');
+            }
+            run($command, $root, ['GDK_BACKEND' => 'x11']);
+        }
+        if ($cli) {
+            copyExecutable($exe, "$package/" . basename($exe));
+        }
+    }
+    if ($buildMicro) {
+        $stub = "$buildRoot/bin/micro.sfx";
+        $actual = verifyRuntime(probeMicro($stub, $scratch, $windows, $guiBuild), $actual ?? $version, $mode);
+        copyExecutable($stub, $windows ? "$package/micro-$variant.sfx" : "$package/micro.sfx");
+    }
+    $licenses = new RecursiveDirectoryIterator("$buildRoot/license", FilesystemIterator::SKIP_DOTS);
+    foreach (new RecursiveIteratorIterator($licenses) as $file) {
+        $relative = substr($file->getPathname(), strlen($licenses->getPath()) + 1);
+        $target = "$package/license/$relative";
+        if (!is_dir(dirname($target))) {
+            mkdir(dirname($target), 0755, true);
+        }
+        copy($file->getPathname(), $target);
+    }
 }
+if (!is_dir("$root/dist")) {
+    mkdir("$root/dist");
+}
+$archive = "$root/dist/php-$actual-$platform-$mode" . ($windows ? '.zip' : '.tar.gz');
+run($windows ? ['tar.exe', '-a', '-cf', $archive, '.'] : ['tar', '-czf', $archive, '.'], $package);
+echo "Created $archive\n";

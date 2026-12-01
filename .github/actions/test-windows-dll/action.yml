@@ -25,7 +25,7 @@ runs:
         REPORT_EXIT_STATUS: '1'
       run: |
         $version = php -n -r 'echo PHP_VERSION;'
-        $zts = php -n -r 'echo PHP_ZTS;'
+        $zts = php -n -r 'echo (int) PHP_ZTS;'
         if ($version -ne $env:EXPECTED_PHP -or $zts -ne [int]($env:PHP_MODE -eq 'zts')) {
           throw "Unexpected PHP runtime: version=$version ZTS=$zts"
         }

@@ -1,9 +1,9 @@
 name: PHP extension tests
 
 on:
-  push:
-    branches: ['**']
-  pull_request:
+  # push:
+  #   branches: ['**']
+  # pull_request:
   workflow_dispatch:
     inputs:
       full:

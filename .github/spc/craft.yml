@@ -1,5 +1,0 @@
-php-version: '8.5.13'
-extensions: webview
-sapi: [cli, micro]
-build-options:
-  disable-opcache-jit: true

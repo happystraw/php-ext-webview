@@ -46,12 +46,20 @@ function copyExecutable(string $source, string $target): void
     }
 }
 
-function verifyRuntime(string $json, string $requested, string $mode): string
+function verifyRuntime(string $json, string $requested, string $mode, array $extensions): string
 {
-    [$version, $zts, $webview] = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+    [$version, $zts, $webview, $loaded] = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
     if (($version !== $requested && !(substr_count($requested, '.') === 1 && str_starts_with($version, "$requested.")))
         || (bool) $zts !== ($mode === 'zts') || !$webview) {
         throw new RuntimeException("Unexpected runtime for PHP $requested $mode: $json");
+    }
+    $missing = array_diff(array_map('strtolower', $extensions), array_map('strtolower', $loaded));
+    if ($missing) {
+        throw new RuntimeException('Missing extensions: ' . implode(', ', $missing));
+    }
+    $release = getenv('RELEASE_VERSION');
+    if ($release && $webview !== $release) {
+        throw new RuntimeException("Expected webview $release, built $webview");
     }
     return $version;
 }
@@ -76,7 +84,7 @@ function probeMicro(string $stub, string $scratch, bool $windows, bool $gui): st
     $probe = $scratch . ($windows ? '/probe.exe' : '/probe');
     $result = $scratch . ($gui ? '/gui.json' : '/console.json');
     copyExecutable($stub, $probe);
-    file_put_contents($probe, '<?php file_put_contents(getenv("SPC_PROBE"), json_encode([PHP_VERSION, PHP_ZTS, phpversion("webview")]));', FILE_APPEND);
+    file_put_contents($probe, '<?php file_put_contents(getenv("SPC_PROBE"), json_encode([PHP_VERSION, PHP_ZTS, phpversion("webview"), get_loaded_extensions()]));', FILE_APPEND);
     run([$probe], $scratch, ['SPC_PROBE' => $result], timeout: 60);
     return file_get_contents($result);
 }
@@ -147,8 +155,8 @@ foreach (['console' => $cli || $console, 'gui' => $gui] as $variant => $selected
     run([PHP_BINARY, 'bin/spc', 'craft', 'craft.yml'], $spc, ['BUILD_ROOT_PATH' => $buildRoot, 'SOURCE_PATH' => $source]);
     if ($buildCli) {
         $exe = $buildRoot . ($windows ? '/bin/php.exe' : '/bin/php');
-        $probe = run([$exe, '-n', '-r', 'echo json_encode([PHP_VERSION, PHP_ZTS, phpversion("webview")]);'], $root, capture: true);
-        $actual = verifyRuntime($probe, $version, $mode);
+        $probe = run([$exe, '-n', '-r', 'echo json_encode([PHP_VERSION, PHP_ZTS, phpversion("webview"), get_loaded_extensions()]);'], $root, capture: true);
+        $actual = verifyRuntime($probe, $version, $mode, $extensions);
         if ($phpt) {
             $command = [PHP_BINARY, "$source/php-src/run-tests.php", '-p', $exe, '-n', '-q', '-j1',
                 '--show-diff', '--set-timeout', '45', "$root/tests"];
@@ -163,7 +171,7 @@ foreach (['console' => $cli || $console, 'gui' => $gui] as $variant => $selected
     }
     if ($buildMicro) {
         $stub = "$buildRoot/bin/micro.sfx";
-        $actual = verifyRuntime(probeMicro($stub, $scratch, $windows, $guiBuild), $actual ?? $version, $mode);
+        $actual = verifyRuntime(probeMicro($stub, $scratch, $windows, $guiBuild), $actual ?? $version, $mode, $extensions);
         copyExecutable($stub, $windows ? "$package/micro-$variant.sfx" : "$package/micro.sfx");
     }
     $licenses = new RecursiveDirectoryIterator("$buildRoot/license", FilesystemIterator::SKIP_DOTS);
@@ -179,6 +187,7 @@ foreach (['console' => $cli || $console, 'gui' => $gui] as $variant => $selected
 if (!is_dir("$root/dist")) {
     mkdir("$root/dist");
 }
-$archive = "$root/dist/php-$actual-$platform-$mode" . ($windows ? '.zip' : '.tar.gz');
+$prefix = getenv('RELEASE_VERSION') ? 'webview-' . getenv('RELEASE_VERSION') . '-' : '';
+$archive = "$root/dist/{$prefix}php-$actual-$platform-$mode" . ($windows ? '.zip' : '.tar.gz');
 run($windows ? ['tar.exe', '-a', '-cf', $archive, '.'] : ['tar', '-czf', $archive, '.'], $package);
 echo "Created $archive\n";

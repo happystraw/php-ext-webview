@@ -1,6 +1,10 @@
 name: Cross-compiled PHP extension tests
 
 on:
+  workflow_call:
+    inputs:
+      host: { type: string, required: true }
+      full: { type: boolean, default: false }
   # push:
   #   branches: ['**']
   # pull_request:

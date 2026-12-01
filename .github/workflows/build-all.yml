@@ -1,6 +1,15 @@
 name: Build PHP CLI and Micro with SPC
 
 on:
+  workflow_call:
+    inputs:
+      php-version: { type: string, required: true }
+      platform: { type: string, required: true }
+      extensions: { type: string, required: true }
+      mode: { type: string, default: both }
+      sapi: { type: string, default: all }
+      checks: { type: string, default: smoke-and-phpt }
+      release-version: { type: string, required: true }
   workflow_dispatch:
     inputs:
       php-version:
@@ -78,6 +87,14 @@ jobs:
           ln -s "$(command -v pkg-config)" "$RUNNER_TEMP/spc-tools/bin/pkg-config"
           echo "PKG_ROOT_PATH=$RUNNER_TEMP/spc-tools" >> "$GITHUB_ENV"
           echo "WEBVIEW_ZIG_FLAGS=-Doptimize=ReleaseSafe -Dmacos-sdk=$(xcrun --show-sdk-path)" >> "$GITHUB_ENV"
+      - name: Prefer SPC OpenSSL headers on Intel macOS
+        if: matrix.platform == 'macos-x86_64'
+        run: |
+          # Keep this root distinct from CMake's -isystem buildroot/include.
+          include="$RUNNER_TEMP/spc-openssl-include"
+          mkdir -p "$include"
+          ln -s "$GITHUB_WORKSPACE/spc/buildroot/include/openssl" "$include/openssl"
+          echo "CPATH=$include${CPATH:+:$CPATH}" >> "$GITHUB_ENV"
       - name: Prepare Windows toolchain discovery
         if: runner.os == 'Windows'
         shell: pwsh
@@ -106,6 +123,7 @@ jobs:
           }
       - name: Build, test and package CLI and Micro
         env:
+          RELEASE_VERSION: ${{ inputs.release-version }}
           PHP_SERIES: ${{ inputs.php-version }}
           PHP_MODE: ${{ matrix.mode }}
           PLATFORM: ${{ matrix.platform }}

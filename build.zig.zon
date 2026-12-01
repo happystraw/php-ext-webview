@@ -1,0 +1,21 @@
+.{
+    .name = .webview,
+    .version = "0.4.0",
+    .dependencies = .{
+        .phpz = .{
+            .url = "git+https://github.com/happystraw/phpz?ref=0.1.0#0f765da0ab157ec1637168b712bf57f8506048b3",
+            .hash = "phpz-0.1.0-D3BhOAq7HwAp3RMXhh5hQ1tRIDkU9ObeV-IvnubwfNWE",
+        },
+        .zig_webview = .{
+            .url = "git+https://github.com/happystraw/zig-webview#fee55f395528b66338fa496c8131c1466b76c768",
+            .hash = "webview-0.1.0-mgPxHGBfKQDfUGh2sTdiuIOVrBHRtvNZE4-B8NXoEWxA",
+        },
+        .webview = .{
+            .url = "git+https://github.com/happystraw/zig-webview?ref=0.1.0#20d47a7828b2e73d679a50946cb4bbc32d7883e8",
+            .hash = "webview-0.1.0-mgPxHGBfKQDfUGh2sTdiuIOVrBHRtvNZE4-B8NXoEWxA",
+        },
+    },
+    .minimum_zig_version = "0.17.1",
+    .paths = .{""},
+    .fingerprint = 0xd0d1ff8da0bb7033,
+}

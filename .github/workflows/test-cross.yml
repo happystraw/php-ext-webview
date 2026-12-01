@@ -1,0 +1,164 @@
+name: Cross-compiled PHP extension tests
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Linux to Windows / PHP ${{ matrix.php }} / ${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        php: &versions ['8.2.36', '8.3.37', '8.4.28', '8.5.13', '8.6.0']
+        mode: &modes [nts, ts]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Build with the first stable SDK of this PHP minor
+        env:
+          PHP_VERSION: ${{ matrix.php }}
+          MODE: ${{ matrix.mode }}
+        run: |
+          minor=${PHP_VERSION%.*}
+          case "$minor" in 8.[23]) vs=16 ;; 8.[45]) vs=17 ;; 8.6) vs=18 ;; esac
+          flag=--nts
+          if [[ "$MODE" == ts ]]; then flag=--zts; fi
+          ./scripts/build.sh --target x86_64-windows-msvc --php-version "$minor.0" "$flag" -- -Doptimize=ReleaseSafe
+          version=$(sed -n 's/.*\.version = "\([^"]*\)".*/\1/p' build.zig.zon)
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then version=$GITHUB_REF_NAME; fi
+          name="php_webview-$version-$minor-$MODE-vs$vs-x86_64"
+          mkdir dist
+          cp modules/php_webview.dll "dist/$name.dll"
+          (cd dist && zip "$name.zip" "$name.dll")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pie-${{ matrix.php }}-${{ matrix.mode }}-x86_64
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  phpt:
+    name: Windows PHPT / PHP ${{ matrix.php }} / ${{ matrix.mode }}
+    needs: build
+    runs-on: ${{ matrix.php == '8.6.0' && 'windows-2025-vs2026' || 'windows-2022' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        php: *versions
+        mode: *modes
+    env:
+      WEBVIEW_TEST_GUI: '1'
+      REPORT_EXIT_STATUS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pie-${{ matrix.php }}-${{ matrix.mode }}-x86_64
+          path: dist
+      - name: Run minimum and current patch PHPT against the same DLL
+        shell: pwsh
+        env:
+          PHP_VERSION: ${{ matrix.php }}
+          PHP_MODE: ${{ matrix.mode }}
+        run: |
+          Expand-Archive (Get-Item dist/*.zip).FullName modules
+          $dll = (Get-Item modules/*.dll).FullName
+          $version = [version]$env:PHP_VERSION
+          $vs = switch ($version.Minor) { 2 {16} 3 {16} 4 {17} 5 {17} 6 {18} }
+          $suffix = if ($env:PHP_MODE -eq 'nts') { '-nts' } else { '' }
+          $base = 'https://downloads.php.net/~windows/releases'
+          foreach ($patch in (@("$($version.Major).$($version.Minor).0", $env:PHP_VERSION) | Select-Object -Unique)) {
+            $name = "php-$patch$suffix-Win32-vs$vs-x64.zip"
+            $zip = "$env:RUNNER_TEMP/$name"
+            try { Invoke-WebRequest "$base/$name" -OutFile $zip }
+            catch {
+              if ([int]$_.Exception.Response.StatusCode -ne 404) { throw }
+              Invoke-WebRequest "$base/archives/$name" -OutFile $zip
+            }
+            $dir = "$env:RUNNER_TEMP/php-$patch"
+            Expand-Archive $zip $dir
+            Invoke-WebRequest "https://raw.githubusercontent.com/php/php-src/php-$patch/run-tests.php" -OutFile "$dir/run-tests.php"
+            & "$dir/php.exe" -n -d "extension=$dll" --ri webview
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & "$dir/php.exe" -n "$dir/run-tests.php" -P -n -q -j1 --show-diff --set-timeout 45 -d "extension=$dll" tests
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+  build-macos:
+    name: Linux to ${{ matrix.target }} / PHP ${{ matrix.php }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        php: *versions
+        target: &mac-targets [aarch64-macos, x86_64-macos]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - uses: actions/cache@v4
+        id: sdk
+        with:
+          path: ${{ runner.temp }}/MacOSX15.5.sdk
+          key: macos-sdk-15.5-c15cf0f3
+      - name: Download macOS SDK
+        if: steps.sdk.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fLsS --retry 3 https://github.com/joseluisq/macosx-sdks/releases/download/15.5/MacOSX15.5.sdk.tar.xz -o sdk.tar.xz
+          echo 'c15cf0f3f17d714d1aa5a642da8e118db53d79429eb015771ba816aa7c6c1cbd  sdk.tar.xz' | sha256sum -c -
+          tar -xJf sdk.tar.xz
+      - name: Cross-compile the shared extension
+        run: |
+          ./scripts/build.sh --target "${{ matrix.target }}" --php-version "${{ matrix.php }}" --nts -- \
+            -Dmacos-sdk="$RUNNER_TEMP/MacOSX15.5.sdk" -Doptimize=ReleaseSafe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}-nts-${{ matrix.php }}
+          path: modules/webview.so
+          if-no-files-found: error
+          retention-days: 2
+
+  phpt-macos:
+    name: Run Linux-built extension on ${{ matrix.target }} / PHP ${{ matrix.php }}
+    needs: build-macos
+    runs-on: ${{ matrix.target == 'aarch64-macos' && 'macos-15' || 'macos-15-intel' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        php: *versions
+        target: *mac-targets
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.target }}-nts-${{ matrix.php }}
+          path: modules
+      - name: Load the downloaded extension and run PHPT
+        env:
+          WEBVIEW_TEST_GUI: '1'
+          REPORT_EXIT_STATUS: '1'
+        run: |
+          module="$PWD/modules/webview.so"
+          php -n -d "extension=$module" --ri webview
+          curl -fLsS --retry 3 "https://raw.githubusercontent.com/php/php-src/php-${{ matrix.php }}/run-tests.php" -o "$RUNNER_TEMP/run-tests.php"
+          php -n "$RUNNER_TEMP/run-tests.php" -P -n -q -j1 --show-diff --set-timeout 45 -d "extension=$module" tests

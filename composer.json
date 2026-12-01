@@ -1,0 +1,21 @@
+{
+    "name": "happystraw/webview",
+    "description": "Native desktop webviews for PHP on Linux, macOS and Windows.",
+    "type": "php-ext",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.2 <8.7",
+        "php-64bit": "*"
+    },
+    "php-ext": {
+        "extension-name": "webview",
+        "os-families": ["linux", "darwin", "windows"],
+        "configure-options": [
+            {
+                "name": "with-webkitgtk",
+                "description": "WebKitGTK API on Linux (4.1 by default, also 4.0 or 6.0)",
+                "needs-value": true
+            }
+        ]
+    }
+}

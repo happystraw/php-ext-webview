@@ -1,0 +1,72 @@
+name: PHP extension tests
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  phpt:
+    name: ${{ matrix.os }} / PHP ${{ matrix.php }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2022]
+        php: ['8.2', '8.3', '8.4', '8.5', '8.6']
+    env:
+      WEBVIEW_TEST_GUI: '1'
+      REPORT_EXIT_STATUS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Install WebKitGTK and virtual display
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev xvfb xauth
+      - name: Test Linux extension under X11
+        if: runner.os == 'Linux'
+        env:
+          GDK_BACKEND: x11
+        run: |
+          xvfb-run -a zig build run-tests -Dphp-include-dir="$(php-config --include-dir)" -- -n -j1 --set-timeout 45 tests
+          php -n -d extension=./modules/webview.so --ri webview
+      - name: Test macOS extension with the runner SDK
+        if: runner.os == 'macOS'
+        run: |
+          zig build run-tests -Dphp-include-dir="$(php-config --include-dir)" -Dmacos-sdk="$(xcrun --show-sdk-path)" -- -n -j1 --set-timeout 45 tests
+          php -n -d extension=./modules/webview.so --ri webview
+      - name: Test Windows extension with the matching MSVC PHP SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = php -n -r 'echo PHP_VERSION;'
+          $zts = (php -n -r 'echo PHP_ZTS;') -eq '1'
+          ./scripts/build.ps1 -Target x86_64-windows-msvc -PhpVersion $version -Zts:$zts -ZigArgs @('run-tests','--','-n','-j1','--set-timeout','45','tests')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          php -n -d extension=./modules/php_webview.dll --ri webview
+      - name: Verify a clean PIE source installation
+        if: runner.os != 'Windows' && matrix.php == '8.5'
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/pie-source"
+          mkdir -p "$archive"
+          git archive HEAD | tar -x -C "$archive"
+          cd "$archive"
+          curl -fLsS --retry 3 https://github.com/php/pie/releases/download/1.6.1/pie.phar -o "$RUNNER_TEMP/pie.phar"
+          echo "e99400532e25cd3b65cb7b6688df93c9296a689f01bb0a4471869a3cbbac83ba  $RUNNER_TEMP/pie.phar" | shasum -a 256 -c -
+          php "$RUNNER_TEMP/pie.phar" install --no-interaction
+          php --ri webview

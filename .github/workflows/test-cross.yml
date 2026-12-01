@@ -6,6 +6,11 @@ on:
   # pull_request:
   workflow_dispatch:
     inputs:
+      host:
+        description: Build host
+        type: choice
+        default: both
+        options: [both, linux, macos]
       target:
         description: Target platform
         type: choice
@@ -31,13 +36,14 @@ permissions:
 
 jobs:
   build:
-    name: Linux to ${{ inputs.target || 'windows-x64' }} / PHP ${{ matrix.php }}
-    runs-on: ubuntu-24.04
+    name: ${{ matrix.host }} to Windows x64 / PHP ${{ matrix.php }}
+    runs-on: ${{ matrix.host == 'macos' && 'macos-15' || 'ubuntu-24.04' }}
     timeout-minutes: 60
-    strategy:
+    strategy: &cross_strategy
       fail-fast: false
       matrix:
-        php: &versions ${{ fromJSON(inputs.php && inputs.php != 'auto' && format('["{0}"]', inputs.php) || inputs.full && '["8.2.36","8.3.37","8.4.28","8.5.13","8.6.0"]' || '["8.6.0"]') }}
+        host: ${{ fromJSON(inputs.host && inputs.host != 'both' && format('["{0}"]', inputs.host) || '["linux","macos"]') }}
+        php: ${{ fromJSON(inputs.php && inputs.php != 'auto' && format('["{0}"]', inputs.php) || inputs.full && '["8.2.36","8.3.37","8.4.28","8.5.13","8.6.0"]' || '["8.6.0"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: mlugg/setup-zig@v2
@@ -51,29 +57,28 @@ jobs:
           for mode in nts zts; do
             if [[ "$PHP_MODE" != both && "$PHP_MODE" != "$mode" ]]; then continue; fi
             ./scripts/build.sh --target x86_64-windows-msvc --php-version "$PHP_VERSION" "--$mode" -- -Doptimize=ReleaseSafe
-            install -Dm644 modules/php_webview.dll "dist/$mode/php_webview.dll"
+            mkdir -p "dist/$mode"
+            cp modules/php_webview.dll "dist/$mode/"
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.target || 'windows-x64' }}-php-${{ matrix.php }}
+          name: ${{ matrix.host }}-to-${{ inputs.target || 'windows-x64' }}-php-${{ matrix.php }}
           path: dist/
           if-no-files-found: error
           retention-days: 3
 
   phpt:
-    name: ${{ inputs.target || 'windows-x64' }} PHPT / PHP ${{ matrix.php }}
+    name: Windows x64 PHPT / ${{ matrix.host }} build / PHP ${{ matrix.php }}
     needs: build
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.php == '8.6.0' && 'windows-2025-vs2026' || 'windows-2022' }}
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        php: *versions
+    strategy: *cross_strategy
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ inputs.target || 'windows-x64' }}-php-${{ matrix.php }}
+          name: ${{ matrix.host }}-to-${{ inputs.target || 'windows-x64' }}-php-${{ matrix.php }}
           path: dist
       - name: Download the matching PHPT runner
         shell: bash

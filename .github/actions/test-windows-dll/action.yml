@@ -1,5 +1,5 @@
 name: Test cross-compiled Windows DLL
-description: Load a Linux-built DLL in the matching Windows PHP runtime and run PHPT
+description: Load a cross-compiled DLL in the matching Windows PHP runtime and run PHPT
 inputs:
   php:
     description: Exact PHP version

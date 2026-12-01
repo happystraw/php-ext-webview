@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       host: { type: string, required: true }
-      full: { type: boolean, default: false }
+      php-versions: { type: string, required: true }
   # push:
   #   branches: ['**']
   # pull_request:
@@ -47,7 +47,7 @@ jobs:
       fail-fast: false
       matrix:
         host: ${{ fromJSON(inputs.host && inputs.host != 'both' && format('["{0}"]', inputs.host) || '["linux","macos"]') }}
-        php: ${{ fromJSON(inputs.php && inputs.php != 'auto' && format('["{0}"]', inputs.php) || inputs.full && '["8.2.36","8.3.37","8.4.28","8.5.13","8.6.0"]' || '["8.6.0"]') }}
+        php: ${{ fromJSON(inputs.php-versions || inputs.php && inputs.php != 'auto' && format('["{0}"]', inputs.php) || inputs.full && '["8.2.36","8.3.37","8.4.28","8.5.13","8.6.0"]' || '["8.6.0"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: mlugg/setup-zig@v2

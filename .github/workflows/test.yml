@@ -2,10 +2,18 @@ name: PHP extension tests
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      full:
+        type: boolean
+        default: false
+
+concurrency:
+  group: native-tests-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -17,9 +25,10 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2022]
-        php: ['8.2', '8.3', '8.4', '8.5', '8.6']
+      matrix: >-
+        ${{ fromJSON(inputs.full &&
+          '{"os":["ubuntu-24.04","ubuntu-24.04-arm","macos-15","macos-15-intel","windows-2022"],"php":["8.2","8.3","8.4","8.5","8.6"]}' ||
+          '{"os":["ubuntu-24.04"],"php":["8.2","8.5","8.6"],"include":[{"os":"macos-15","php":"8.5"},{"os":"windows-2022","php":"8.5"}]}') }}
     env:
       WEBVIEW_TEST_GUI: '1'
       REPORT_EXIT_STATUS: '1'
@@ -59,7 +68,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           php -n -d extension=./modules/php_webview.dll --ri webview
       - name: Verify a clean PIE source installation
-        if: runner.os != 'Windows' && matrix.php == '8.5'
+        if: matrix.php == '8.5' && (matrix.os == 'ubuntu-24.04' || (inputs.full && runner.os != 'Windows'))
         shell: bash
         run: |
           archive="$RUNNER_TEMP/pie-source"
@@ -68,5 +77,8 @@ jobs:
           cd "$archive"
           curl -fLsS --retry 3 https://github.com/php/pie/releases/download/1.6.1/pie.phar -o "$RUNNER_TEMP/pie.phar"
           echo "e99400532e25cd3b65cb7b6688df93c9296a689f01bb0a4471869a3cbbac83ba  $RUNNER_TEMP/pie.phar" | shasum -a 256 -c -
-          php "$RUNNER_TEMP/pie.phar" install --no-interaction
-          php --ri webview
+          export INSTALL_ROOT="$RUNNER_TEMP/pie-install"
+          extension_dir="$INSTALL_ROOT$(php-config --extension-dir)"
+          mkdir -p "$extension_dir"
+          php "$RUNNER_TEMP/pie.phar" install --no-interaction --skip-enable-extension
+          php -n -d "extension=$extension_dir/webview.so" --ri webview

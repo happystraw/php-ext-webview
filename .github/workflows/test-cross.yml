@@ -2,10 +2,18 @@ name: Cross-compiled PHP extension tests
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      full:
+        type: boolean
+        default: false
+
+concurrency:
+  group: cross-tests-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -18,8 +26,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: &versions ['8.2.36', '8.3.37', '8.4.28', '8.5.13', '8.6.0']
-        mode: &modes [nts, ts]
+        php: &versions ${{ fromJSON(inputs.full && '["8.2.36","8.3.37","8.4.28","8.5.13","8.6.0"]' || '["8.5.13"]') }}
+        mode: &modes ${{ fromJSON(inputs.full && '["nts","ts"]' || '["nts"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: mlugg/setup-zig@v2
@@ -97,6 +105,7 @@ jobs:
           }
 
   build-macos:
+    if: inputs.full
     name: Linux to ${{ matrix.target }} / PHP ${{ matrix.php }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -134,6 +143,7 @@ jobs:
           retention-days: 2
 
   phpt-macos:
+    if: inputs.full
     name: Run Linux-built extension on ${{ matrix.target }} / PHP ${{ matrix.php }}
     needs: build-macos
     runs-on: ${{ matrix.target == 'aarch64-macos' && 'macos-15' || 'macos-15-intel' }}

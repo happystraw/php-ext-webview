@@ -28,10 +28,14 @@ jobs:
   test:
     needs: version
     uses: ./.github/workflows/test.yml
+    with:
+      full: true
 
   cross:
     needs: version
     uses: ./.github/workflows/test-cross.yml
+    with:
+      full: true
 
   runtime:
     needs: version

@@ -66,6 +66,7 @@ jobs:
       - name: Package tested Windows DLLs for PIE and verify runtime archives
         env:
           VERSION: ${{ needs.version.outputs.version }}
+          PIE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || needs.version.outputs.version }}
         run: |
           set -euo pipefail
           for series in 8.2 8.3 8.4 8.5 8.6; do
@@ -80,7 +81,7 @@ jobs:
               test -s "${dll[0]}"
               pie_mode=$mode
               if [[ $mode == zts ]]; then pie_mode=ts; fi
-              name="php_webview-$VERSION-$series-$pie_mode-$compiler-x86_64"
+              name="php_webview-$PIE_TAG-$series-$pie_mode-$compiler-x86_64"
               cp "${dll[0]}" "$RUNNER_TEMP/$name.dll"
               zip -qj "assets/$name.zip" "$RUNNER_TEMP/$name.dll"
               unzip -tq "assets/$name.zip"

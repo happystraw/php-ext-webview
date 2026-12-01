@@ -104,16 +104,14 @@ Follow the [PHP Extensions](https://github.com/php/php-windows-builder?tab=readm
 
 ## Building with GitHub Actions
 
-For easier building and distribution, you can fork this repository and use the pre-configured GitHub Actions workflows in this repository to automatically build PHP CLI/Micro executables with the webview extension.
+Open **Actions → Build PHP CLI and Micro with SPC → Run workflow**. The defaults build PHP 8.6 with webview on Linux and macOS (x64 and ARM64) and Windows (x64), in both NTS and ZTS modes. Each job tests its binaries and uploads a downloadable archive under **Artifacts**. Windows archives include `php.exe`, `micro-console.sfx`, and `micro-gui.sfx` by default.
 
-### Available Workflows
+Choose a PHP series (8.2–8.6) or exact patch, platform, thread-safety mode, and executable. The extensions field accepts comma-separated SPC extension names. Webview is always included. By default, the workflow runs the full PHPT suite in `tests/`. Select `smoke-only` for startup checks only. PHPT uses a CLI built with the selected configuration, including for Micro-only downloads. Each selected Micro variant also executes an appended PHP probe.
 
-- **Build for macOS**: Builds static PHP CLI/Micro executables for macOS (x86_64, aarch64)
-- **Build for Linux**: Builds static PHP CLI/Micro executables for Linux (x86_64, aarch64)
-- **Build for Windows**: Builds static PHP CLI/Micro executables for Windows (x86_64)
+This command runs the full suite and packages the Windows GUI Micro stub.
 
-## Static PHP CLI/Micro Build
-
-You can use [static-php-cli](https://github.com/crazywhalecc/static-php-cli) and [phpmicro](https://github.com/dixyes/phpmicro) together to build static PHP CLI/Micro executables.
-
-For specific operations, you can refer to the [build-macos.yml](.github/workflows/build-macos.yml), [build-linux.yml](.github/workflows/build-linux.yml) and [build-windows.yml](.github/workflows/build-windows.yml) files in the GitHub Actions workflows.
+```bash
+gh workflow run build-all.yml --ref zig-rework \
+  -f php-version=8.5.6 -f platform=windows-x86_64 -f mode=zts \
+  -f sapi=micro-gui -f extensions=webview,mbstring
+```

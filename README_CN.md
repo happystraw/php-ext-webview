@@ -104,16 +104,14 @@ make install
 
 ## 使用 GitHub Actions 构建
 
-为了更便捷的构建和分发，你可以 fork 本仓库并使用本仓库中预配置的 GitHub Actions 工作流来自动构建包含 webview 扩展的 PHP CLI/Micro 可执行文件。
+打开 **Actions → Build PHP CLI and Micro with SPC → Run workflow**。默认构建 PHP 8.6，仅指定 webview 扩展，覆盖 Linux 和 macOS 的 x64、ARM64 以及 Windows x64，每个平台都构建 NTS 和 ZTS。每个任务测试通过后，可在运行页面的 **Artifacts** 下载归档。Windows 默认包含 `php.exe`、控制台版 `micro-console.sfx` 和无控制台版 `micro-gui.sfx`。
 
-### 可用的工作流
+可选择 PHP 8.2 至 8.6 的分支或具体补丁版本、平台、线程模式和产物。扩展名用逗号分隔，始终包含 webview。默认运行 `tests/` 下的全部 PHPT。选择 `smoke-only` 可只验证启动。即使只下载 Micro，PHPT 也会使用相同配置构建的 CLI 运行。每个选中的 Micro 变体还会实际执行拼接的 PHP 脚本。
 
-- **Build for macOS**：为 macOS（x86_64, aarch64）构建静态 PHP CLI/Micro 可执行文件
-- **Build for Linux**：为 Linux（x86_64, aarch64）构建静态 PHP CLI/Micro 可执行文件
-- **Build for Windows**：为 Windows (x86_64) 构建静态 PHP CLI/Micro 可执行文件
+以下命令运行完整测试并导出 Windows 无控制台 Micro。
 
-## 静态 PHP CLI/Micro 构建
-
-你可以使用 [static-php-cli](https://github.com/crazywhalecc/static-php-cli) 和 [phpmicro](https://github.com/dixyes/phpmicro) 结合使用来构建静态 PHP CLI/Micro 可执行文件。
-
-具体操作可以参考 GitHub Actions 工作流中的 [build-macos.yml](.github/workflows/build-macos.yml)、[build-linux.yml](.github/workflows/build-linux.yml) 和 [build-windows.yml](.github/workflows/build-windows.yml) 文件。
+```bash
+gh workflow run build-all.yml --ref zig-rework \
+  -f php-version=8.5.6 -f platform=windows-x86_64 -f mode=zts \
+  -f sapi=micro-gui -f extensions=webview,mbstring
+```

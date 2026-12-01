@@ -1,6 +1,7 @@
 name: Release
 
 on:
+  workflow_dispatch:
   push:
     tags: ['*']
 
@@ -10,12 +11,19 @@ permissions:
 jobs:
   version:
     runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.extension.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-      - name: Match tag to extension version
+      - name: Read extension version
+        id: extension
         run: |
           version=$(sed -n 's/.*\.version = "\([^"]*\)".*/\1/p' build.zig.zon)
-          test -n "$version" && test "${GITHUB_REF_NAME#v}" = "$version"
+          test -n "$version"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "${GITHUB_REF_NAME#v}" = "$version"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   test:
     needs: version
@@ -61,7 +69,7 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libc++-dev libc++abi-dev
           echo "PKG_CONFIG_PATH=$(pkg-config --variable=pc_path pkg-config)" >> "$GITHUB_ENV"
           echo "SPC_TARGET=native-native" >> "$GITHUB_ENV"
-      - name: Configure static-php-cli with the tagged extension
+      - name: Configure static-php-cli with the selected revision
         shell: bash
         run: |
           sed "s|@ARCHIVE_URL@|$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/archive/$(git rev-parse HEAD).tar.gz|" \
@@ -76,6 +84,7 @@ jobs:
         shell: bash
         env:
           PLATFORM: ${{ matrix.platform }}
+          EXPECTED_VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
           root=spc/buildroot
@@ -83,7 +92,7 @@ jobs:
           suffix=''
           if [[ "$RUNNER_OS" == Windows ]]; then exe=php.exe; suffix=.exe; fi
           version=$("$root/bin/$exe" -n -r 'echo Webview\Webview::version()["version"];')
-          test "$version" = "${GITHUB_REF_NAME#v}"
+          test "$version" = "$EXPECTED_VERSION"
           printf '%s\n' '<?php echo Webview\Webview::version()["version"];' > smoke.php
           cat "$root/bin/micro.sfx" smoke.php > "smoke$suffix"
           chmod +x "smoke$suffix"
@@ -97,11 +106,9 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
-  publish:
+  verify-assets:
     needs: [test, cross, runtime]
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -113,13 +120,35 @@ jobs:
           pattern: runtime-*
           path: assets
           merge-multiple: true
-      - name: Publish tested archives
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Verify release archives
         run: |
           shopt -s nullglob
           dlls=(assets/php_webview-*.zip)
           runtimes=(assets/webview-*.tar.gz)
           test "${#dlls[@]}" -eq 10
           test "${#runtimes[@]}" -eq 5
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes "${dlls[@]}" "${runtimes[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: |
+            assets/php_webview-*.zip
+            assets/webview-*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: verify-assets
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: assets
+      - name: Publish verified archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes assets/*.zip assets/*.tar.gz

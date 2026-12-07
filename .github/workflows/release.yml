@@ -31,7 +31,7 @@ jobs:
     needs: version
     uses: ./.github/workflows/test.yml
     with:
-      full: true
+      full: false
 
   runtime:
     name: Build CLI and Micro · ${{ matrix.platform }}

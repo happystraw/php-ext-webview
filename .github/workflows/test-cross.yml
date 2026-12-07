@@ -33,13 +33,13 @@ on:
       full:
         description: Test all pinned PHP versions when PHP is auto
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
 
 env:
-  PHP_VERSIONS: ${{ join(fromJSON(inputs.php-versions || inputs.php && inputs.php != 'auto' && format('["{0}"]', inputs.php) || inputs.full && '["8.2.36","8.3.37","8.4.28","8.5.13","8.6.0"]' || '["8.6.0"]'), ' ') }}
+  PHP_VERSIONS: ${{ join(fromJSON(inputs.php-versions || inputs.php && inputs.php != 'auto' && format('["{0}"]', inputs.php) || (inputs.full || github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch')) && '["8.2.36","8.3.37","8.4.28","8.5.13","8.6.0"]' || '["8.6.0"]'), ' ') }}
   PHP_MODE: ${{ inputs.mode || 'both' }}
 
 jobs:

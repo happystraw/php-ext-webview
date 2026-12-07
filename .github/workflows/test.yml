@@ -9,7 +9,7 @@ on:
       full:
         description: Run the full test matrix
         type: boolean
-        default: false
+        default: true
       platform:
         description: Runner platform (Windows is x64)
         type: choice
@@ -48,12 +48,12 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.platform && inputs.platform != 'all' && format('["{0}"]', inputs.platform) || '["ubuntu-22.04","ubuntu-22.04-arm","macos-15","macos-15-intel","windows-x64"]') }}
-        php: ${{ fromJSON(inputs.php && inputs.php != 'auto' && format('["{0}"]', inputs.php) || inputs.full && '["8.2","8.3","8.4","8.5","8.6"]' || '["8.6"]') }}
+        php: ${{ fromJSON(inputs.php && inputs.php != 'auto' && format('["{0}"]', inputs.php) || (inputs.full || github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch')) && '["8.2","8.3","8.4","8.5","8.6"]' || '["8.6"]') }}
         exclude: ${{ fromJSON(inputs.build == 'phpize' && '[{"os":"windows-x64"}]' || '[]') }}
     env:
       WEBVIEW_TEST_GUI: '1'
       REPORT_EXIT_STATUS: '1'
-      VERIFY_PIE: ${{ matrix.os != 'windows-x64' && inputs.build != 'zig' && ((inputs.full && matrix.php == '8.6') || (!inputs.full && matrix.os == 'ubuntu-22.04')) }}
+      VERIFY_PIE: ${{ matrix.os != 'windows-x64' && inputs.build != 'zig' }}
     steps:
       - uses: actions/checkout@v4
       - uses: mlugg/setup-zig@v2

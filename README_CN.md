@@ -2,7 +2,7 @@
 
 [EN](./README.md) | **中文**
 
-一个原生 PHP 扩展，提供轻量级、跨平台的嵌入式浏览器功能，具有窗口管理特性。基于 [zig-webview](https://github.com/happystraw/zig-webview) 构建，该扩展使开发者能够使用 Web 技术创建桌面应用程序。
+这是一个使用 Zig 语言、基于 [phpz](https://github.com/happystraw/phpz) 框架开发的原生 PHP 扩展，提供轻量级、跨平台的嵌入式浏览器功能，具有窗口管理特性。基于 [zig-webview](https://github.com/happystraw/zig-webview) 构建，该扩展使开发者能够使用 Web 技术创建桌面应用程序。
 
 C 实现见 [`0.3.1` 标签](https://github.com/happystraw/php-ext-webview/tree/0.3.1)。
 
@@ -110,7 +110,17 @@ gh workflow run build-all.yml --ref zig-rework \
 
 ### 使用预构建的运行时
 
-为了快速体验 webview 扩展，可以从 [Releases](https://github.com/happystraw/php-ext-webview/releases) 页面下载预构建的 PHP 可执行文件。
+从 [Releases](https://github.com/happystraw/php-ext-webview/releases) 下载与系统和架构对应的运行包。预编译运行包除 webview 外，还内置了少量 PHP 扩展，包括 curl、mbstring 和 OpenSSL。下表以 webview 0.4.0、PHP 8.6.0 的 NTS 构建为例。需要线程安全版本时，选择文件名中带 `-zts` 的包。
+
+| 平台 | 下载文件名示例 | 解压内容 |
+|---|---|---|
+| Linux x64 | `webview-0.4.0-php-8.6.0-linux-x86_64-nts.tar.gz` | `php`、`micro.sfx`、`license/` |
+| Linux ARM64 | `webview-0.4.0-php-8.6.0-linux-aarch64-nts.tar.gz` | `php`、`micro.sfx`、`license/` |
+| macOS Intel | `webview-0.4.0-php-8.6.0-macos-x86_64-nts.tar.gz` | `php`、`micro.sfx`、`license/` |
+| macOS Apple Silicon | `webview-0.4.0-php-8.6.0-macos-aarch64-nts.tar.gz` | `php`、`micro.sfx`、`license/` |
+| Windows x64 | `webview-0.4.0-php-8.6.0-windows-x86_64-nts.zip` | `php.exe`、`micro-console.sfx`、`micro-gui.sfx`、`license/` |
+
+若要给已有的 Windows PHP 安装扩展，请选择与 PHP 版本、线程模式和编译器匹配的 `php_webview-*.zip`。例如，tag 为 `v0.4.0` 时，`php_webview-v0.4.0-8.6-nts-vs18-x86_64.zip` 只包含同名的 `.dll` 文件。线程安全 DLL 包使用 `-ts-`。
 
 #### Linux/macOS
 

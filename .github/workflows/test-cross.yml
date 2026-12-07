@@ -7,7 +7,18 @@ on:
       php-versions: { type: string, required: true }
   push:
     branches: [main]
+    paths: &test_paths
+      - 'build.zig'
+      - 'build.zig.zon'
+      - 'src/**'
+      - 'webview.h'
+      - 'webview_arginfo.h'
+      - 'tests/**'
+      - 'scripts/build.sh'
+      - '.github/scripts/test-cross-windows.sh'
+      - '.github/workflows/test-cross.yml'
   pull_request:
+    paths: *test_paths
   workflow_dispatch:
     inputs:
       host:

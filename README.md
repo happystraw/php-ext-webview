@@ -2,7 +2,7 @@
 
 **EN** | [中文](./README_CN.md)
 
-A native PHP extension that provides lightweight, cross-platform embedded browser capabilities with window management features. Built on top of [zig-webview](https://github.com/happystraw/zig-webview), this extension enables developers to create desktop applications using web technologies.
+A native PHP extension built with the [phpz](https://github.com/happystraw/phpz) framework for Zig. It provides lightweight, cross-platform embedded browser capabilities with window management features. Built on top of [zig-webview](https://github.com/happystraw/zig-webview), this extension enables developers to create desktop applications using web technologies.
 
 For the C implementation, see tag [`0.3.1`](https://github.com/happystraw/php-ext-webview/tree/0.3.1).
 
@@ -110,7 +110,17 @@ gh workflow run build-all.yml --ref zig-rework \
 
 ### Using the pre-built runtimes
 
-To quickly experience the webview extension, you can download pre-built PHP executables from the [Releases](https://github.com/happystraw/php-ext-webview/releases) page.
+Download the runtime for your OS and architecture from [Releases](https://github.com/happystraw/php-ext-webview/releases). The pre-built runtimes include webview and a small selection of PHP extensions, including curl, mbstring and OpenSSL. These example filenames use webview 0.4.0 and PHP 8.6.0 NTS. For a thread-safe runtime, choose the corresponding `-zts` archive.
+
+| Platform | Example download filename | Archive contents |
+|---|---|---|
+| Linux x64 | `webview-0.4.0-php-8.6.0-linux-x86_64-nts.tar.gz` | `php`, `micro.sfx`, `license/` |
+| Linux ARM64 | `webview-0.4.0-php-8.6.0-linux-aarch64-nts.tar.gz` | `php`, `micro.sfx`, `license/` |
+| macOS Intel | `webview-0.4.0-php-8.6.0-macos-x86_64-nts.tar.gz` | `php`, `micro.sfx`, `license/` |
+| macOS Apple Silicon | `webview-0.4.0-php-8.6.0-macos-aarch64-nts.tar.gz` | `php`, `micro.sfx`, `license/` |
+| Windows x64 | `webview-0.4.0-php-8.6.0-windows-x86_64-nts.zip` | `php.exe`, `micro-console.sfx`, `micro-gui.sfx`, `license/` |
+
+For an existing Windows PHP installation, choose the `php_webview-*.zip` matching its PHP series, thread mode and compiler. For example, with tag `v0.4.0`, `php_webview-v0.4.0-8.6-nts-vs18-x86_64.zip` contains only the DLL of the same basename. Thread-safe DLL archives use `-ts-`.
 
 #### Linux/macOS
 

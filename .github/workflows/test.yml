@@ -3,7 +3,20 @@ name: PHP extension tests
 on:
   push:
     branches: [main]
+    paths: &test_paths
+      - 'build.zig'
+      - 'build.zig.zon'
+      - 'src/**'
+      - '*.h'
+      - 'tests/**'
+      - 'config.m4'
+      - 'Makefile.frag'
+      - 'composer.json'
+      - 'scripts/build.ps1'
+      - '.github/actions/test-native/**'
+      - '.github/workflows/test.yml'
   pull_request:
+    paths: *test_paths
   workflow_dispatch:
     inputs:
       full:

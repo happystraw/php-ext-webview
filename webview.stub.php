@@ -1,25 +1,14 @@
 <?php
 
 /**
+ * @generate-legacy-arginfo 80200
  * @generate-class-entries
  * @undocumentable
  */
 
 namespace Webview;
 
-/**
- * Webview exception class
- *
- * Exception codes correspond to enum values:
- *
- * -5: WEBVIEW_ERROR_MISSING_DEPENDENCY
- * -4: WEBVIEW_ERROR_CANCELED
- * -3: WEBVIEW_ERROR_INVALID_STATE
- * -2: WEBVIEW_ERROR_INVALID_ARGUMENT
- * -1: WEBVIEW_ERROR_UNSPECIFIED
- *  1: WEBVIEW_ERROR_DUPLICATE
- *  2: WEBVIEW_ERROR_NOT_FOUND
- */
+/** Exception raised when a native Webview operation fails. */
 final class WebviewException extends \Exception
 {
 }
@@ -43,7 +32,7 @@ enum WebviewBindMode: int
     case AUTO = 0;
 
     /**
-     * Disable automatic return handling. The callback must call return() explicitly.
+     * Disable automatic return handling. The callback must call respond() explicitly.
      */
     case MANUAL = 1;
 }
@@ -60,21 +49,16 @@ final class Webview
      *
      * @param bool $debug Enable developer tools if supported by the backend
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function __construct(bool $debug = false) {}
-
-    /**
-     * Destroy the webview instance
-     */
-    public function __destruct() {}
 
     /**
      * Run the main loop until it's terminated
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function run(): void {}
 
@@ -83,7 +67,7 @@ final class Webview
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function terminate(): void {}
 
@@ -94,7 +78,7 @@ final class Webview
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function setTitle(string $title): void {}
 
@@ -107,7 +91,7 @@ final class Webview
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function setSize(int $width, int $height, WebviewHint $hint = WebviewHint::NONE): void {}
 
@@ -118,7 +102,7 @@ final class Webview
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function navigate(string $url): void {}
 
@@ -129,7 +113,7 @@ final class Webview
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function setHtml(string $html): void {}
 
@@ -140,7 +124,7 @@ final class Webview
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function init(string $js): void {}
 
@@ -151,7 +135,7 @@ final class Webview
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function eval(string $js): void {}
 
@@ -163,10 +147,10 @@ final class Webview
      *
      * The return value is JSON-encoded by the extension and returned to JavaScript.
      * null or no return value resolves to JavaScript undefined.
-     * Do not call return() manually in AUTO mode.
+     * Do not call respond() manually in AUTO mode.
      *
      * In WebviewBindMode::MANUAL, callbacks receive the following arguments
-     * and call return() exactly once:
+     * and call respond() exactly once:
      * callback(string $id, array $args): void
      *
      * The callback return value is ignored in MANUAL mode.
@@ -184,7 +168,7 @@ final class Webview
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      *
      */
     public function bind(string $name, callable $callback, WebviewBindMode $mode = WebviewBindMode::AUTO): void {}
@@ -196,9 +180,15 @@ final class Webview
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function unbind(string $name): void {}
+
+    /**
+     * @deprecated Use respond() instead.
+     * @alias Webview\Webview::respond
+     */
+    public function return(string $id, int $status, string $result): void {}
 
     /**
      * Responds to a binding call from the JS side.
@@ -211,18 +201,15 @@ final class Webview
      *                       This must either be a valid JSON value or an empty string for
      *                       the primitive JS value undefined.
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
-    public function return(string $id, int $status, string $result): void {}
+    public function respond(string $id, int $status, string $result): void {}
 
     /**
      * Schedules a function to be invoked on the thread with the run/event loop.
      *
-     * Notice: Use this method in running webview only.
-     * If the webview is not running, a memory leak may occur
-     * when the webview instance is held by a circular reference.
-     *
-     * Next lib webview version this maybe removed.
+     * Pending callbacks run when the event loop is processed and are released
+     * when the webview is destroyed.
      *
      * The callback must use the following signature:
      * callback(): void
@@ -231,7 +218,7 @@ final class Webview
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function dispatch(callable $callback): void {}
 
@@ -240,7 +227,7 @@ final class Webview
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function maximize(): void {}
 
@@ -249,7 +236,7 @@ final class Webview
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function minimize(): void {}
 
@@ -258,7 +245,7 @@ final class Webview
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function unmaximize(): void {}
 
@@ -267,27 +254,32 @@ final class Webview
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function unminimize(): void {}
 
     /**
-     * Set fullscreen mode
-     *
-     * @param bool $enable True to enter fullscreen mode, false to exit fullscreen mode
+     * Enter fullscreen mode
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
-    public function fullscreen(bool $enable = true): void {}
+    public function fullscreen(): void {}
+
+    /**
+     * Exit fullscreen mode
+     *
+     * @throws WebviewException on native operation failure
+     */
+    public function unfullscreen(): void {}
 
     /**
      * Hide the webview window
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function hide(): void {}
 
@@ -296,7 +288,7 @@ final class Webview
      *
      * @return void
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function show(): void {}
 
@@ -305,7 +297,7 @@ final class Webview
      *
      * @return bool Returns true if window is in fullscreen mode, false otherwise
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function isFullscreen(): bool {}
 
@@ -314,7 +306,7 @@ final class Webview
      *
      * @return bool Returns true if window is maximized, false otherwise
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function isMaximized(): bool {}
 
@@ -323,7 +315,7 @@ final class Webview
      *
      * @return bool Returns true if window is minimized, false otherwise
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function isMinimized(): bool {}
 
@@ -332,7 +324,7 @@ final class Webview
      *
      * @return bool Returns true if window is visible, false otherwise
      *
-     * @throws WebviewException on failure
+     * @throws WebviewException on native operation failure
      */
     public function isVisible(): bool {}
 
@@ -340,14 +332,13 @@ final class Webview
      * Get the library version information
      *
      * @return array{
-     *      ext_version: string,
-     *      lib_webview: array{
+     *      version: string,
+     *      lib: array{
      *          major: int,
      *          minor: int,
      *          patch: int,
      *          version_number: string,
-     *          pre_release: string,
-     *          build_metadata: string,
+     *          webkitgtk?: string,
      *      }
      * } Returns version information
      */

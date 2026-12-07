@@ -1,198 +1,170 @@
-name: "Build PHP CLI/Micro for All Platforms"
+name: Build PHP CLI and Micro with SPC
 
 on:
+  workflow_call:
+    inputs:
+      php-version: { type: string, required: true }
+      platform: { type: string, required: true }
+      extensions: { type: string, required: true }
+      mode: { type: string, default: both }
+      sapi: { type: string, default: all }
+      checks: { type: string, default: smoke-and-phpt }
+      release-version: { type: string, required: true }
   workflow_dispatch:
     inputs:
       php-version:
-        required: true
-        description: PHP version to compile
-        default: "8.5"
+        description: PHP 8.2–8.6 series or exact patch (e.g. 8.5.6)
+        type: string
+        default: '8.6'
+      platform:
+        description: Target platform
         type: choice
-        options:
-          - "8.5"
-          - "8.4"
-          - "8.3"
-  push:
-    tags:
-      - "*"
+        default: all
+        options: [all, linux-x86_64, linux-aarch64, macos-x86_64, macos-aarch64, windows-x86_64]
+      mode:
+        description: PHP thread safety (both builds NTS and ZTS)
+        type: choice
+        default: both
+        options: [both, nts, zts]
+      sapi:
+        description: Executables to download (on Windows, micro includes console and GUI)
+        type: choice
+        default: all
+        options: [all, cli, micro, micro-console, micro-gui]
+      checks:
+        description: Smoke-test selected binaries, optionally run PHPT with a matching CLI
+        type: choice
+        default: smoke-and-phpt
+        options: [smoke-and-phpt, smoke-only]
+      extensions:
+        description: Comma-separated SPC extensions (webview is always included)
+        type: string
+        default: webview
 
-env:
-  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+permissions:
+  contents: read
 
 jobs:
   build:
-    name: "PHP ${{ github.event_name == 'workflow_dispatch' && inputs.php-version || '8.5' }} (${{ matrix.os }})"
+    name: PHP ${{ inputs.php-version }} / ${{ matrix.platform }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: linux-x86_64
-            runs-on: ubuntu-22.04
-            os_family: linux
-            sapi: "cli,micro"
-            upx: false
-            extensions: "webview,bz2,ctype,curl,dom,ffi,filter,iconv,mbstring,zlib,openssl,phar,sockets,swow,tokenizer,xml,xmlreader,xmlwriter,zip"
-          - os: linux-aarch64
-            runs-on: ubuntu-22.04-arm
-            os_family: linux
-            sapi: "cli,micro"
-            upx: false
-            extensions: "webview,bz2,ctype,curl,dom,ffi,filter,iconv,mbstring,zlib,openssl,phar,sockets,swow,tokenizer,xml,xmlreader,xmlwriter,zip"
-          - os: macos-x86_64
-            runs-on: macos-15-intel
-            os_family: macos
-            sapi: "cli,micro"
-            upx: false
-            extensions: "webview,zlib,openssl,curl,swow,ctype,dom,filter,iconv,xml,xmlreader,xmlwriter,mbstring,pcntl,phar,posix,sockets,tokenizer,zip"
-          - os: macos-aarch64
-            runs-on: macos-15
-            os_family: macos
-            sapi: "cli,micro"
-            upx: false
-            extensions: "webview,zlib,openssl,curl,swow,ctype,dom,filter,iconv,xml,xmlreader,xmlwriter,mbstring,pcntl,phar,posix,sockets,tokenizer,zip"
-          - os: windows-x86_64
-            runs-on: windows-2022
-            os_family: windows
-            sapi: "cli,micro"
-            micro_win32: false
-            upx: true
-            extensions: "webview,bz2,ctype,zlib,openssl,curl,iconv,xml,dom,ffi,filter,mbstring,phar,sockets,swow,tokenizer,xmlreader,xmlwriter,zip"
-          - os: windows-x86_64-no-console
-            runs-on: windows-2022
-            os_family: windows
-            sapi: "micro"
-            micro_win32: true
-            upx: true
-            extensions: "webview,bz2,ctype,zlib,openssl,curl,iconv,xml,dom,ffi,filter,mbstring,phar,sockets,swow,tokenizer,xmlreader,xmlwriter,zip"
-    runs-on: ${{ matrix.runs-on }}
-    timeout-minutes: 240
+        platform: ${{ fromJSON(inputs.sapi == 'micro-gui' && inputs.platform == 'all' && '["windows-x86_64"]' || inputs.platform == 'all' && '["linux-x86_64","linux-aarch64","macos-x86_64","macos-aarch64","windows-x86_64"]' || format('[{0}]', toJSON(inputs.platform))) }}
+    runs-on: >-
+      ${{ matrix.platform == 'windows-x86_64' && startsWith(inputs.php-version, '8.6') && 'windows-2025-vs2026' ||
+          fromJSON('{"linux-x86_64":"ubuntu-22.04","linux-aarch64":"ubuntu-22.04-arm","macos-x86_64":"macos-15-intel","macos-aarch64":"macos-15","windows-x86_64":"windows-2022"}')[matrix.platform] }}
+    timeout-minutes: ${{ inputs.mode == 'both' && 360 || 240 }}
+    env:
+      RELEASE_VERSION: ${{ inputs.release-version }}
+      PHP_SERIES: ${{ inputs.php-version }}
+      PLATFORM: ${{ matrix.platform }}
+      SAPI: ${{ inputs.sapi }}
+      CHECKS: ${{ inputs.checks }}
+      EXTENSIONS: ${{ inputs.extensions }}
+      WEBVIEW_TEST_GUI: '1'
+      REPORT_EXIT_STATUS: '1'
+      SPC_ENABLE_LOG_FILE: '1'
+      WEBVIEW_ZIG_FLAGS: -Doptimize=ReleaseSafe -Dcpu=baseline
     steps:
       - uses: actions/checkout@v4
-
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@v4
+        id: spc
         with:
-          php-version: 8.4
-          tools: pecl
-          extensions: curl, openssl, mbstring
-          ini-values: memory_limit=-1
-
-      - name: "Clone static-php-cli"
-        run: |
-          git clone --depth 1 https://github.com/crazywhalecc/static-php-cli.git
-          cd static-php-cli
-          composer install --no-dev --no-interaction --prefer-dist
-
-      - name: "Configure StaticPHP v3"
+          repository: crazywhalecc/static-php-cli
+          ref: 2729414226db9974718edee6fc013f71b84b2e46
+          path: spc
+      - name: Identify SPC download inputs
+        id: downloads
         shell: bash
-        working-directory: static-php-cli
-        run: |
-          DOWNLOAD_PARALLEL=10
-          if [ "${{ matrix.os_family }}" = "windows" ]; then
-            DOWNLOAD_PARALLEL=1
-          fi
-
-          ../scripts/configure-spc-v3-webview.sh
-          ../scripts/configure-spc-v3-craft.sh \
-            --php-version "${{ github.event_name == 'workflow_dispatch' && inputs.php-version || '8.5' }}" \
-            --extensions "${{ matrix.extensions }}" \
-            --sapi "${{ matrix.sapi }}" \
-            --debug false \
-            --enable-micro-win32 "${{ matrix.micro_win32 }}" \
-            --with-upx-pack "${{ matrix.upx }}" \
-            --download-parallel "${DOWNLOAD_PARALLEL}"
-
-      - name: "Generate cache key"
-        shell: bash
-        run: echo "EXTENSIONS_KEY=$(echo '${{ matrix.extensions }}' | tr ',' '-')" >> "$GITHUB_ENV"
-
-      - id: cache-download
-        name: "Cache downloaded source"
+        env:
+          EXTENSIONS: ${{ inputs.extensions }}
+        run: echo "extensions=$(printf '%s' "$EXTENSIONS" | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+      - name: Cache SPC downloads
         uses: actions/cache@v4
         with:
-          path: static-php-cli/downloads
-          key: php-dependencies-v3-${{ matrix.os }}-${{ github.event_name == 'workflow_dispatch' && inputs.php-version || '8.5' }}-${{ env.EXTENSIONS_KEY }}
-
-      - name: "Setup (Linux)"
-        if: matrix.os_family == 'linux'
-        working-directory: static-php-cli
+          # Resolve floating PHP series again and let Windows discover its current toolchain.
+          path: |
+            spc/downloads/*
+            spc/downloads/.cache.json
+            !spc/downloads/php-${{ inputs.php-version }}.*.tar.*
+            !spc/downloads/.vcenv-cache
+          key: spc-downloads-${{ steps.spc.outputs.commit }}-${{ matrix.platform }}-${{ inputs.php-version }}-${{ inputs.sapi }}-${{ steps.downloads.outputs.extensions }}
+          restore-keys: |
+            spc-downloads-${{ steps.spc.outputs.commit }}-${{ matrix.platform }}-${{ inputs.php-version }}-
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          tools: composer
+          extensions: curl, mbstring, openssl
+      - name: Install WebKitGTK and prepare native linking
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
-
-          EXT_WEBVIEW_DEPS_PC_DIR="$(pwd)/ext_webview_deps_pc_dir"
-          ../scripts/copy-pkgconfig.sh --dir "${EXT_WEBVIEW_DEPS_PC_DIR}"
-
-          echo "SPC_TARGET=native-native" >> $GITHUB_ENV
-
-          if [[ "${{ matrix.extensions }}" == *"webview"* ]]; then
-            echo "SPC_EXTRA_LIBS=$(pkg-config --libs gtk+-3.0 webkit2gtk-4.1)" >> $GITHUB_ENV
-            echo "PKG_CONFIG_PATH=${EXT_WEBVIEW_DEPS_PC_DIR}" >> $GITHUB_ENV
-          fi
-
-      - name: "Autofix build environment (Windows)"
-        if: matrix.os_family == 'windows'
-        working-directory: static-php-cli
-        run: ./bin/spc doctor --auto-fix
-
-      - name: "Craft build"
-        working-directory: static-php-cli
-        run: ./bin/spc craft craft.yml
-
-      - name: "Upload PHP cli"
-        if: matrix.micro_win32 != true
-        uses: actions/upload-artifact@v4
-        with:
-          name: php-cli-${{ github.event_name == 'workflow_dispatch' && inputs.php-version || '8.5' }}-${{ matrix.os }}
-          path: static-php-cli/buildroot/bin/php${{ matrix.os_family == 'windows' && '.exe' || '' }}
-
-      - name: "Upload PHP micro"
-        uses: actions/upload-artifact@v4
-        with:
-          name: php-micro-${{ github.event_name == 'workflow_dispatch' && inputs.php-version || '8.5' }}-${{ matrix.os }}
-          path: static-php-cli/buildroot/bin/micro.sfx
-
-      - name: "Upload License files"
-        uses: actions/upload-artifact@v4
-        if: matrix.micro_win32 != true
-        with:
-          name: license-files-${{ github.event_name == 'workflow_dispatch' && inputs.php-version || '8.5' }}-${{ matrix.os }}
-          path: static-php-cli/buildroot/license/
-
-      - name: "Upload Build metadata"
-        if: matrix.micro_win32 != true
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-meta-${{ github.event_name == 'workflow_dispatch' && inputs.php-version || '8.5' }}-${{ matrix.os }}
-          path: static-php-cli/buildroot/.build.json
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-
-      - name: "Prepare release assets"
-        shell: bash
+          sudo apt-get install -y libwebkitgtk-6.0-dev libc++-dev libc++abi-dev xvfb xauth
+          echo "PKG_CONFIG_PATH=$(pkg-config --variable=pc_path pkg-config)" >> "$GITHUB_ENV"
+          # Use the system libc, but compile for the architecture baseline on every runner.
+          echo "SPC_TARGET=native-native" >> "$GITHUB_ENV"
+          echo "SPC_COMPILER_EXTRA=-mcpu=baseline" >> "$GITHUB_ENV"
+          echo "SPC_EXTRA_LIBS=$(pkg-config --libs webkitgtk-6.0 gtk4) -lc++ -lc++abi" >> "$GITHUB_ENV"
+      - name: Prepare macOS SDK and pkg-config
+        if: runner.os == 'macOS'
         run: |
-          mkdir -p release-assets
-          for dir in artifacts/*/; do
-            [ -d "$dir" ] || continue
-            dirname=$(basename "$dir")
-
-            if [[ "$dirname" == *windows* ]]; then
-              (cd "$dir" && zip -r "../../release-assets/${dirname}.zip" .)
-            else
-              tar -czf "release-assets/${dirname}.tar.gz" -C "$dir" .
-            fi
-          done
-
-      - uses: softprops/action-gh-release@v2
+          command -v pkg-config || brew install pkgconf
+          mkdir -p "$RUNNER_TEMP/spc-tools/bin"
+          ln -s "$(command -v pkg-config)" "$RUNNER_TEMP/spc-tools/bin/pkg-config"
+          echo "PKG_ROOT_PATH=$RUNNER_TEMP/spc-tools" >> "$GITHUB_ENV"
+          echo "WEBVIEW_ZIG_FLAGS=$WEBVIEW_ZIG_FLAGS -Dmacos-sdk=$(xcrun --show-sdk-path)" >> "$GITHUB_ENV"
+      - name: Prefer SPC OpenSSL headers on Intel macOS
+        if: matrix.platform == 'macos-x86_64'
+        run: |
+          # Keep this root distinct from CMake's -isystem buildroot/include.
+          include="$RUNNER_TEMP/spc-openssl-include"
+          mkdir -p "$include"
+          ln -s "$GITHUB_WORKSPACE/spc/buildroot/include/openssl" "$include/openssl"
+          echo "CPATH=$include${CPATH:+:$CPATH}" >> "$GITHUB_ENV"
+      - name: Prepare Windows toolchain discovery
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'spc-tools'
+          New-Item -ItemType Directory -Force "$root/bin" | Out-Null
+          Copy-Item "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" "$root/bin/"
+          "PKG_ROOT_PATH=$root" >> $env:GITHUB_ENV
+      - name: Install SPC dependencies
+        working-directory: spc
+        run: composer install --no-dev --prefer-dist --no-interaction
+      - name: Prepare SPC Windows tools before starting the build
+        if: runner.os == 'Windows'
+        working-directory: spc
+        shell: pwsh
+        run: |
+          php bin/spc doctor --auto-fix --no-interaction --no-ansi -vvv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Test-Path 'downloads/.vcenv-cache') {
+            $pathLine = Get-Content 'downloads/.vcenv-cache' | Where-Object { $_ -match '^Path=' } | Select-Object -First 1
+            if ($pathLine) {
+              $env:Path = $pathLine.Substring(5)
+              Write-Host 'Linker search order in the cached Visual Studio environment:'
+              where.exe link.exe
+            }
+          }
+      - name: Build and test NTS runtime
+        id: nts
+        if: inputs.mode != 'zts'
+        uses: ./.github/actions/build-spc-mode
         with:
-          files: release-assets/*
-          tag_name: ${{ github.ref_name }}
-          fail_on_unmatched_files: true
+          mode: nts
+      - name: Prepare fresh build trees for ZTS
+        id: clean
+        if: ${{ !cancelled() && inputs.mode == 'both' && (steps.nts.outcome == 'success' || steps.nts.outcome == 'failure') }}
+        shell: bash
+        run: rm -rf spc/source spc/source-gui spc/buildroot spc/buildroot-gui spc/log tests/*.diff
+      - name: Build and test ZTS runtime
+        if: ${{ !cancelled() && inputs.mode != 'nts' && (success() || steps.clean.outcome == 'success') }}
+        uses: ./.github/actions/build-spc-mode
+        with:
+          mode: zts

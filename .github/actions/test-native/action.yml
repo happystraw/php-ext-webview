@@ -1,0 +1,112 @@
+name: Test native PHP extension
+description: Build and run PHPT against one PHP thread-safety mode
+inputs:
+  php:
+    description: PHP version
+    required: true
+  mode:
+    description: PHP thread-safety mode (nts or ts)
+    required: true
+  build:
+    description: Build entry point (all, zig or phpize)
+    required: true
+  verify-pie:
+    description: Verify PIE installation with the selected PHP thread-safety mode
+    default: 'false'
+outputs:
+  version:
+    description: Installed PHP patch version
+    value: ${{ steps.setup.outputs.php-version }}
+runs:
+  using: composite
+  steps:
+    - uses: shivammathur/setup-php@v2
+      id: setup
+      with:
+        php-version: ${{ inputs.php }}
+        coverage: none
+      env:
+        phpts: ${{ inputs.mode }}
+    - name: Verify PHP mode and prepare fresh sources
+      shell: bash
+      env:
+        BUILD: ${{ inputs.build }}
+        PHP_MODE: ${{ inputs.mode }}
+        EXPECTED_PHP: ${{ inputs.php }}
+      run: |
+        php -n -r 'exit((PHP_ZTS ? "ts" : "nts") === getenv("PHP_MODE") ? 0 : 1);'
+        actual=$(php -n -r 'echo PHP_VERSION;')
+        [[ "$actual" == "$EXPECTED_PHP" || "$actual" == "$EXPECTED_PHP".* ]]
+        for method in zig phpize; do
+          if [[ "$BUILD" != all && "$BUILD" != "$method" ]]; then continue; fi
+          if [[ "$RUNNER_OS" == Windows && "$method" == phpize ]]; then continue; fi
+          dir="native-$PHP_MODE-$method"
+          mkdir "$dir"
+          git archive HEAD | tar -x -C "$dir"
+        done
+    - name: Test Linux extension under X11
+      if: runner.os == 'Linux' && inputs.build != 'phpize'
+      shell: bash
+      env:
+        GDK_BACKEND: x11
+      working-directory: native-${{ inputs.mode }}-zig
+      run: |
+        xvfb-run -a zig build run-tests -Dphp-include-dir="$(php-config --include-dir)" -- -n -j1 --set-timeout 45 tests
+        php -n -d extension=./modules/webview.so --ri webview
+    - name: Test macOS extension with the runner SDK
+      if: runner.os == 'macOS' && inputs.build != 'phpize'
+      shell: bash
+      working-directory: native-${{ inputs.mode }}-zig
+      run: |
+        zig build run-tests -Dphp-include-dir="$(php-config --include-dir)" -Dmacos-sdk="$(xcrun --show-sdk-path)" -- -n -j1 --set-timeout 45 tests
+        php -n -d extension=./modules/webview.so --ri webview
+    - name: Build with phpize and run PHPT
+      if: runner.os != 'Windows' && inputs.build != 'zig'
+      shell: bash
+      working-directory: native-${{ inputs.mode }}-phpize
+      run: |
+        if [[ "$RUNNER_OS" == macOS ]]; then
+          export WEBVIEW_ZIG_FLAGS="-Doptimize=ReleaseSafe -Dmacos-sdk=$(xcrun --show-sdk-path)"
+        fi
+        phpize
+        ./configure --enable-webview
+        make
+        module="$PWD/modules/webview.so"
+        php -n -d "extension=$module" --ri webview
+        display=()
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          export GDK_BACKEND=x11
+          display=(xvfb-run -a)
+        fi
+        "${display[@]}" php -n run-tests.php -P -n -q -j1 --show-diff --set-timeout 45 -d "extension=$module" tests
+    - name: Test Windows extension with the matching MSVC PHP SDK
+      if: runner.os == 'Windows'
+      shell: pwsh
+      working-directory: native-${{ inputs.mode }}-zig
+      run: |
+        $version = php -n -r 'echo PHP_VERSION;'
+        $zts = (php -n -r 'echo PHP_ZTS;') -eq '1'
+        ./scripts/build.ps1 -Target x86_64-windows-msvc -PhpVersion $version -Zts:$zts -ZigArgs @('run-tests','--','-n','-j1','--set-timeout','45','tests')
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        php -n -d extension=./modules/php_webview.dll --ri webview
+    - name: Verify a clean PIE source installation
+      if: inputs.verify-pie == 'true'
+      shell: bash
+      env:
+        PHP_MODE: ${{ inputs.mode }}
+      run: |
+        archive="$RUNNER_TEMP/pie-source-$PHP_MODE"
+        mkdir -p "$archive"
+        git archive HEAD | tar -x -C "$archive"
+        cd "$archive"
+        curl -fLsS --retry 3 https://github.com/php/pie/releases/download/1.6.1/pie.phar -o "$RUNNER_TEMP/pie.phar"
+        echo "e99400532e25cd3b65cb7b6688df93c9296a689f01bb0a4471869a3cbbac83ba  $RUNNER_TEMP/pie.phar" | shasum -a 256 -c -
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          export INSTALL_ROOT="$RUNNER_TEMP/pie-install-$PHP_MODE"
+          extension_dir="$INSTALL_ROOT$(php-config --extension-dir)"
+          mkdir -p "$extension_dir"
+        else
+          extension_dir=$(php -r 'echo ini_get("extension_dir");')
+        fi
+        php "$RUNNER_TEMP/pie.phar" install --no-interaction --skip-enable-extension
+        php -n -d "extension=$extension_dir/webview.so" --ri webview

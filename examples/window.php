@@ -21,8 +21,8 @@ $w->bind('minimize_unminimize', function() use ($w) {
     $w->minimize();
     $w->eval('setTimeout(() => { window.unminimize(); }, 2000);');
 });
-$w->bind('fullscreen', fn() => $w->fullscreen(true));
-$w->bind('unfullscreen', fn() => $w->fullscreen(false));
+$w->bind('fullscreen', fn() => $w->fullscreen());
+$w->bind('unfullscreen', fn() => $w->unfullscreen());
 $w->bind('hide_show', function() use ($w) {
     $w->hide();
     $w->eval('setTimeout(() => { window.show(); }, 2000);');

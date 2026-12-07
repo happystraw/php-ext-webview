@@ -1,0 +1,17 @@
+.{
+    .name = .webview,
+    .version = "0.4.0",
+    .dependencies = .{
+        .phpz = .{
+            .url = "https://github.com/happystraw/phpz/archive/refs/tags/0.1.0.tar.gz",
+            .hash = "phpz-0.1.0-D3BhOAq7HwAp3RMXhh5hQ1tRIDkU9ObeV-IvnubwfNWE",
+        },
+        .upstream = .{
+            .url = "https://github.com/happystraw/zig-webview/archive/refs/tags/0.1.0.tar.gz",
+            .hash = "webview-0.1.0-mgPxHGBfKQDfUGh2sTdiuIOVrBHRtvNZE4-B8NXoEWxA",
+        },
+    },
+    .minimum_zig_version = "0.17.1",
+    .paths = .{""},
+    .fingerprint = 0xd0d1ff8da0bb7033,
+}

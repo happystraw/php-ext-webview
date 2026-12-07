@@ -1,3 +1,16 @@
+/.vscode
+/.cursor
+/.idea
+/.claude
+/*.lua
+/build/
+/modules/
+/zig-out/
+/.zig-cache/
+/zig-pkg/
+/run-tests.php
+
+# php build system
 *.lo
 *.la
 .libs
@@ -29,7 +42,6 @@ modules
 php_test_results_*.txt
 phpt.*
 run-test-info.php
-run-tests.php
 tests/**/*.diff
 tests/**/*.out
 tests/**/*.php
@@ -39,13 +51,3 @@ tests/**/*.sh
 tests/**/*.db
 tests/**/*.mem
 tmp-php.ini
-config.h.in~
-configure~
-*.dep
-/.vscode
-/.cursor
-/.idea
-/*.lua
-# /.clangd
-/compile_flags.txt
-# /.clang-format

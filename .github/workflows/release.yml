@@ -1,0 +1,128 @@
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Check extension version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.extension.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read extension version
+        id: extension
+        run: |
+          version=$(sed -n 's/.*\.version = "\([^"]*\)".*/\1/p' build.zig.zon)
+          test -n "$version"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "${GITHUB_REF_NAME#v}" = "$version"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Run native PHPT
+    needs: version
+    uses: ./.github/workflows/test.yml
+    with:
+      full: true
+
+  runtime:
+    name: Build CLI and Micro · ${{ matrix.platform }}
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux-x86_64, linux-aarch64, macos-x86_64, macos-aarch64, windows-x86_64]
+    uses: ./.github/workflows/build-all.yml
+    with:
+      php-version: '8.6'
+      platform: ${{ matrix.platform }}
+      release-version: ${{ needs.version.outputs.version }}
+      extensions: webview,ctype,curl,dom,filter,iconv,mbstring,openssl,phar,sockets,swow,tokenizer,xml,xmlreader,xmlwriter,zip,zlib,${{ startsWith(matrix.platform, 'macos-') && 'pcntl,posix' || 'bz2,ffi' }}
+
+  windows-dll:
+    name: Build and test Windows x64 DLLs
+    uses: ./.github/workflows/test-cross.yml
+    with:
+      host: linux
+      php-versions: '["8.2.0","8.3.0","8.4.0","8.5.6","8.6.0"]'
+
+  verify-assets:
+    name: Package and verify release archives
+    needs: [version, test, runtime, windows-dll]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: php-8.6-*
+          path: assets
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-to-windows-x64
+          path: dlls
+      - name: Package tested Windows DLLs for PIE and verify runtime archives
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          PIE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for series in 8.2 8.3 8.4 8.5 8.6; do
+            case "$series" in
+              8.2|8.3) compiler=vs16 ;;
+              8.4|8.5) compiler=vs17 ;;
+              8.6) compiler=vs18 ;;
+            esac
+            for mode in nts zts; do
+              dll=(dlls/"$series".*/"$mode"/php_webview.dll)
+              test "${#dll[@]}" -eq 1
+              test -s "${dll[0]}"
+              pie_mode=$mode
+              if [[ $mode == zts ]]; then pie_mode=ts; fi
+              name="php_webview-$PIE_TAG-$series-$pie_mode-$compiler-x86_64"
+              cp "${dll[0]}" "$RUNNER_TEMP/$name.dll"
+              zip -qj "assets/$name.zip" "$RUNNER_TEMP/$name.dll"
+              unzip -tq "assets/$name.zip"
+            done
+          done
+          shopt -s nullglob
+          for platform in linux-x86_64 linux-aarch64 macos-x86_64 macos-aarch64 windows-x86_64; do
+            suffix=tar.gz
+            if [[ $platform == windows-* ]]; then suffix=zip; fi
+            for mode in nts zts; do
+              files=(assets/webview-"$VERSION"-php-8.6.*-"$platform"-"$mode"."$suffix")
+              test "${#files[@]}" -eq 1
+              test -s "${files[0]}"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: assets/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  publish:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: verify-assets
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: assets
+      - name: Publish verified archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes assets/*.tar.gz assets/*.zip

@@ -1,0 +1,15 @@
+ext-webview:
+  type: php-extension
+  artifact:
+    source:
+      type: url
+      url: "@ARCHIVE_URL@"
+      extract: php-src/ext/webview
+    metadata:
+      license: MIT
+      license-files: [LICENSE]
+  lang: cpp
+  frameworks: [WebKit]
+  php-extension:
+    arg-type: enable
+    build-with-php: true

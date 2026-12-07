@@ -1,0 +1,84 @@
+name: PHP extension tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Run the full test matrix
+        type: boolean
+        default: false
+      platform:
+        description: Runner platform (Windows is x64)
+        type: choice
+        options: [all, ubuntu-22.04, ubuntu-22.04-arm, macos-15, macos-15-intel, windows-x64]
+      php:
+        description: PHP version (auto follows the full switch)
+        type: choice
+        options: [auto, '8.2', '8.3', '8.4', '8.5', '8.6']
+      build:
+        description: Build method (phpize is Linux/macOS only)
+        type: choice
+        options: [all, zig, phpize]
+      mode:
+        description: PHP thread safety
+        type: choice
+        options: [both, nts, zts]
+  workflow_call:
+    inputs:
+      full:
+        type: boolean
+        default: false
+
+concurrency:
+  group: native-tests-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.os }} · PHP ${{ matrix.php }}
+    runs-on: ${{ matrix.os == 'windows-x64' && (matrix.php == '8.6' && 'windows-2025-vs2026' || 'windows-2022') || matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.platform && inputs.platform != 'all' && format('["{0}"]', inputs.platform) || '["ubuntu-22.04","ubuntu-22.04-arm","macos-15","macos-15-intel","windows-x64"]') }}
+        php: ${{ fromJSON(inputs.php && inputs.php != 'auto' && format('["{0}"]', inputs.php) || inputs.full && '["8.2","8.3","8.4","8.5","8.6"]' || '["8.6"]') }}
+        exclude: ${{ fromJSON(inputs.build == 'phpize' && '[{"os":"windows-x64"}]' || '[]') }}
+    env:
+      WEBVIEW_TEST_GUI: '1'
+      REPORT_EXIT_STATUS: '1'
+      VERIFY_PIE: ${{ matrix.os != 'windows-x64' && inputs.build != 'zig' && ((inputs.full && matrix.php == '8.6') || (!inputs.full && matrix.os == 'ubuntu-22.04')) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Install WebKitGTK and virtual display
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkitgtk-6.0-dev xvfb xauth
+      - name: Build and test NTS
+        if: inputs.mode != 'zts'
+        id: nts
+        uses: ./.github/actions/test-native
+        with:
+          php: ${{ matrix.php }}
+          build: ${{ inputs.build || 'all' }}
+          mode: nts
+          verify-pie: ${{ env.VERIFY_PIE }}
+      - name: Build and test ZTS
+        if: inputs.mode != 'nts'
+        id: ts
+        uses: ./.github/actions/test-native
+        with:
+          php: ${{ steps.nts.outputs.version || matrix.php }}
+          build: ${{ inputs.build || 'all' }}
+          mode: ts
+          verify-pie: ${{ env.VERIFY_PIE }}

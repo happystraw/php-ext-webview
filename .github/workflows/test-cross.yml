@@ -1,0 +1,107 @@
+name: Cross-compiled PHP extension tests
+
+on:
+  workflow_call:
+    inputs:
+      host: { type: string, required: true }
+      php-versions: { type: string, required: true }
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: Build host
+        type: choice
+        default: both
+        options: [both, linux, macos]
+      target:
+        description: Target platform
+        type: choice
+        default: windows-x64
+        options: [windows-x64]
+      php:
+        description: PHP version (auto follows the full switch)
+        type: choice
+        default: auto
+        options: [auto, '8.2.36', '8.3.37', '8.4.28', '8.5.13', '8.6.0']
+      mode:
+        description: PHP thread safety
+        type: choice
+        default: both
+        options: [both, nts, zts]
+      full:
+        description: Test all pinned PHP versions when PHP is auto
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  PHP_VERSIONS: ${{ join(fromJSON(inputs.php-versions || inputs.php && inputs.php != 'auto' && format('["{0}"]', inputs.php) || inputs.full && '["8.2.36","8.3.37","8.4.28","8.5.13","8.6.0"]' || '["8.6.0"]'), ' ') }}
+  PHP_MODE: ${{ inputs.mode || 'both' }}
+
+jobs:
+  build:
+    name: ${{ matrix.host }} to Windows x64
+    runs-on: ${{ matrix.host == 'macos' && 'macos-15' || 'ubuntu-24.04' }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        host: ${{ fromJSON(inputs.host && inputs.host != 'both' && format('["{0}"]', inputs.host) || '["linux","macos"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Cache cross-compilation tools and SDKs
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/phpz/tools/xwin
+            ${{ runner.temp }}/phpz/sdk
+          key: cross-sdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build.sh') }}-${{ env.PHP_VERSIONS }}-${{ env.PHP_MODE }}
+          restore-keys: |
+            cross-sdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build.sh') }}-
+      - name: Cross-compile Windows x64 DLLs
+        env:
+          PHPZ_CACHE_DIR: ${{ runner.temp }}/phpz
+        run: |
+          for version in $PHP_VERSIONS; do
+            for mode in nts zts; do
+              if [[ "$PHP_MODE" != both && "$PHP_MODE" != "$mode" ]]; then continue; fi
+              echo "::group::PHP $version $mode"
+              ./scripts/build.sh --target x86_64-windows-msvc --php-version "$version" "--$mode" -- -Doptimize=ReleaseSafe
+              mkdir -p "dist/$version/$mode"
+              cp modules/php_webview.dll "dist/$version/$mode/"
+              echo "::endgroup::"
+            done
+          done
+          cp zig-pkg/phpz-*/tools/php/run-tests.php dist/run-tests.php
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.host }}-to-windows-x64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  phpt:
+    name: Verify DLLs on Windows x64
+    needs: build
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-to-windows-x64'
+          path: dist
+      - name: Run PHPT for each selected runtime and build host
+        shell: bash
+        env:
+          BUILD_HOSTS: ${{ inputs.host && inputs.host != 'both' && inputs.host || 'linux macos' }}
+          WEBVIEW_TEST_GUI: '1'
+          REPORT_EXIT_STATUS: '1'
+        run: bash .github/scripts/test-cross-windows.sh

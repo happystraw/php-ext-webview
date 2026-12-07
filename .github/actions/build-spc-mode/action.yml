@@ -1,0 +1,30 @@
+name: Build SPC runtime
+description: Build, test and upload CLI or Micro for one PHP thread-safety mode
+inputs:
+  mode:
+    description: PHP thread-safety mode (nts or zts)
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Build, test and package CLI and Micro
+      shell: bash
+      env:
+        PHP_MODE: ${{ inputs.mode }}
+      run: php .github/spc/build-runtime.php
+    - name: Upload tested executables
+      uses: actions/upload-artifact@v4
+      with:
+        name: php-${{ env.PHP_SERIES }}-${{ env.PLATFORM }}-${{ inputs.mode }}
+        path: dist/*-${{ inputs.mode }}.*
+        if-no-files-found: error
+        compression-level: 0
+    - name: Upload build diagnostics
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: logs-${{ env.PHP_SERIES }}-${{ env.PLATFORM }}-${{ inputs.mode }}
+        path: |
+          spc/log/
+          tests/*.diff
+        if-no-files-found: ignore

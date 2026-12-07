@@ -1,11 +1,10 @@
-/* This is a generated file, edit the .stub.php file instead.
- * Stub hash: 8f55b2aa501f8d6831f04435bd8078980b6938f0 */
+/* This is a generated file, edit webview.stub.php instead.
+ * Stub hash: 64b4ed7e0437f285473d790ecc8ea3541b95ce38 */
+
+#include "zend_enum.h"
 
 ZEND_BEGIN_ARG_INFO_EX(arginfo_class_Webview_Webview___construct, 0, 0, 0)
 	ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, debug, _IS_BOOL, 0, "false")
-ZEND_END_ARG_INFO()
-
-ZEND_BEGIN_ARG_INFO_EX(arginfo_class_Webview_Webview___destruct, 0, 0, 0)
 ZEND_END_ARG_INFO()
 
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_Webview_Webview_run, 0, 0, IS_VOID, 0)
@@ -53,6 +52,8 @@ ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_Webview_Webview_return, 0,
 	ZEND_ARG_TYPE_INFO(0, result, IS_STRING, 0)
 ZEND_END_ARG_INFO()
 
+#define arginfo_class_Webview_Webview_respond arginfo_class_Webview_Webview_return
+
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_Webview_Webview_dispatch, 0, 1, IS_VOID, 0)
 	ZEND_ARG_TYPE_INFO(0, callback, IS_CALLABLE, 0)
 ZEND_END_ARG_INFO()
@@ -65,9 +66,9 @@ ZEND_END_ARG_INFO()
 
 #define arginfo_class_Webview_Webview_unminimize arginfo_class_Webview_Webview_run
 
-ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_Webview_Webview_fullscreen, 0, 0, IS_VOID, 0)
-	ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, enable, _IS_BOOL, 0, "true")
-ZEND_END_ARG_INFO()
+#define arginfo_class_Webview_Webview_fullscreen arginfo_class_Webview_Webview_run
+
+#define arginfo_class_Webview_Webview_unfullscreen arginfo_class_Webview_Webview_run
 
 #define arginfo_class_Webview_Webview_hide arginfo_class_Webview_Webview_run
 
@@ -85,9 +86,7 @@ ZEND_END_ARG_INFO()
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_class_Webview_Webview_version, 0, 0, IS_ARRAY, 0)
 ZEND_END_ARG_INFO()
 
-
 ZEND_METHOD(Webview_Webview, __construct);
-ZEND_METHOD(Webview_Webview, __destruct);
 ZEND_METHOD(Webview_Webview, run);
 ZEND_METHOD(Webview_Webview, terminate);
 ZEND_METHOD(Webview_Webview, setTitle);
@@ -98,13 +97,14 @@ ZEND_METHOD(Webview_Webview, init);
 ZEND_METHOD(Webview_Webview, eval);
 ZEND_METHOD(Webview_Webview, bind);
 ZEND_METHOD(Webview_Webview, unbind);
-ZEND_METHOD(Webview_Webview, return);
+ZEND_METHOD(Webview_Webview, respond);
 ZEND_METHOD(Webview_Webview, dispatch);
 ZEND_METHOD(Webview_Webview, maximize);
 ZEND_METHOD(Webview_Webview, minimize);
 ZEND_METHOD(Webview_Webview, unmaximize);
 ZEND_METHOD(Webview_Webview, unminimize);
 ZEND_METHOD(Webview_Webview, fullscreen);
+ZEND_METHOD(Webview_Webview, unfullscreen);
 ZEND_METHOD(Webview_Webview, hide);
 ZEND_METHOD(Webview_Webview, show);
 ZEND_METHOD(Webview_Webview, isFullscreen);
@@ -113,25 +113,8 @@ ZEND_METHOD(Webview_Webview, isMinimized);
 ZEND_METHOD(Webview_Webview, isVisible);
 ZEND_METHOD(Webview_Webview, version);
 
-
-static const zend_function_entry class_Webview_WebviewException_methods[] = {
-	ZEND_FE_END
-};
-
-
-static const zend_function_entry class_Webview_WebviewHint_methods[] = {
-	ZEND_FE_END
-};
-
-
-static const zend_function_entry class_Webview_WebviewBindMode_methods[] = {
-	ZEND_FE_END
-};
-
-
 static const zend_function_entry class_Webview_Webview_methods[] = {
 	ZEND_ME(Webview_Webview, __construct, arginfo_class_Webview_Webview___construct, ZEND_ACC_PUBLIC)
-	ZEND_ME(Webview_Webview, __destruct, arginfo_class_Webview_Webview___destruct, ZEND_ACC_PUBLIC)
 	ZEND_ME(Webview_Webview, run, arginfo_class_Webview_Webview_run, ZEND_ACC_PUBLIC)
 	ZEND_ME(Webview_Webview, terminate, arginfo_class_Webview_Webview_terminate, ZEND_ACC_PUBLIC)
 	ZEND_ME(Webview_Webview, setTitle, arginfo_class_Webview_Webview_setTitle, ZEND_ACC_PUBLIC)
@@ -142,13 +125,19 @@ static const zend_function_entry class_Webview_Webview_methods[] = {
 	ZEND_ME(Webview_Webview, eval, arginfo_class_Webview_Webview_eval, ZEND_ACC_PUBLIC)
 	ZEND_ME(Webview_Webview, bind, arginfo_class_Webview_Webview_bind, ZEND_ACC_PUBLIC)
 	ZEND_ME(Webview_Webview, unbind, arginfo_class_Webview_Webview_unbind, ZEND_ACC_PUBLIC)
-	ZEND_ME(Webview_Webview, return, arginfo_class_Webview_Webview_return, ZEND_ACC_PUBLIC)
+#if (PHP_VERSION_ID >= 80400)
+	ZEND_RAW_FENTRY("return", zim_Webview_Webview_respond, arginfo_class_Webview_Webview_return, ZEND_ACC_PUBLIC|ZEND_ACC_DEPRECATED, NULL, NULL)
+#else
+	ZEND_RAW_FENTRY("return", zim_Webview_Webview_respond, arginfo_class_Webview_Webview_return, ZEND_ACC_PUBLIC|ZEND_ACC_DEPRECATED)
+#endif
+	ZEND_ME(Webview_Webview, respond, arginfo_class_Webview_Webview_respond, ZEND_ACC_PUBLIC)
 	ZEND_ME(Webview_Webview, dispatch, arginfo_class_Webview_Webview_dispatch, ZEND_ACC_PUBLIC)
 	ZEND_ME(Webview_Webview, maximize, arginfo_class_Webview_Webview_maximize, ZEND_ACC_PUBLIC)
 	ZEND_ME(Webview_Webview, minimize, arginfo_class_Webview_Webview_minimize, ZEND_ACC_PUBLIC)
 	ZEND_ME(Webview_Webview, unmaximize, arginfo_class_Webview_Webview_unmaximize, ZEND_ACC_PUBLIC)
 	ZEND_ME(Webview_Webview, unminimize, arginfo_class_Webview_Webview_unminimize, ZEND_ACC_PUBLIC)
 	ZEND_ME(Webview_Webview, fullscreen, arginfo_class_Webview_Webview_fullscreen, ZEND_ACC_PUBLIC)
+	ZEND_ME(Webview_Webview, unfullscreen, arginfo_class_Webview_Webview_unfullscreen, ZEND_ACC_PUBLIC)
 	ZEND_ME(Webview_Webview, hide, arginfo_class_Webview_Webview_hide, ZEND_ACC_PUBLIC)
 	ZEND_ME(Webview_Webview, show, arginfo_class_Webview_Webview_show, ZEND_ACC_PUBLIC)
 	ZEND_ME(Webview_Webview, isFullscreen, arginfo_class_Webview_Webview_isFullscreen, ZEND_ACC_PUBLIC)
@@ -163,16 +152,20 @@ static zend_class_entry *register_class_Webview_WebviewException(zend_class_entr
 {
 	zend_class_entry ce, *class_entry;
 
-	INIT_NS_CLASS_ENTRY(ce, "Webview", "WebviewException", class_Webview_WebviewException_methods);
+	INIT_NS_CLASS_ENTRY(ce, "Webview", "WebviewException", NULL);
+#if (PHP_VERSION_ID >= 80400)
+	class_entry = zend_register_internal_class_with_flags(&ce, class_entry_Exception, ZEND_ACC_FINAL);
+#else
 	class_entry = zend_register_internal_class_ex(&ce, class_entry_Exception);
 	class_entry->ce_flags |= ZEND_ACC_FINAL;
+#endif
 
 	return class_entry;
 }
 
 static zend_class_entry *register_class_Webview_WebviewHint(void)
 {
-	zend_class_entry *class_entry = zend_register_internal_enum("Webview\\WebviewHint", IS_LONG, class_Webview_WebviewHint_methods);
+	zend_class_entry *class_entry = zend_register_internal_enum("Webview\\WebviewHint", IS_LONG, NULL);
 
 	zval enum_case_NONE_value;
 	ZVAL_LONG(&enum_case_NONE_value, 0);
@@ -195,7 +188,7 @@ static zend_class_entry *register_class_Webview_WebviewHint(void)
 
 static zend_class_entry *register_class_Webview_WebviewBindMode(void)
 {
-	zend_class_entry *class_entry = zend_register_internal_enum("Webview\\WebviewBindMode", IS_LONG, class_Webview_WebviewBindMode_methods);
+	zend_class_entry *class_entry = zend_register_internal_enum("Webview\\WebviewBindMode", IS_LONG, NULL);
 
 	zval enum_case_AUTO_value;
 	ZVAL_LONG(&enum_case_AUTO_value, 0);
@@ -213,8 +206,12 @@ static zend_class_entry *register_class_Webview_Webview(void)
 	zend_class_entry ce, *class_entry;
 
 	INIT_NS_CLASS_ENTRY(ce, "Webview", "Webview", class_Webview_Webview_methods);
+#if (PHP_VERSION_ID >= 80400)
+	class_entry = zend_register_internal_class_with_flags(&ce, NULL, ZEND_ACC_FINAL);
+#else
 	class_entry = zend_register_internal_class_ex(&ce, NULL);
 	class_entry->ce_flags |= ZEND_ACC_FINAL;
+#endif
 
 	return class_entry;
 }

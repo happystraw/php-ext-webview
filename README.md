@@ -12,6 +12,18 @@ Perfect for building single-file GUI applications when combined with [static-php
 |---------|-------|-------|
 | ![Windows](https://github.com/user-attachments/assets/ecf8c335-b2ad-46cb-8083-9509525b0801) | ![macOS](https://github.com/user-attachments/assets/7521f6d6-bad0-41ea-80e7-0b8a27b9ea02) | ![Linux](https://github.com/user-attachments/assets/89c42bc8-b91c-4585-b362-1347b643bcb4) |
 
+## Quick Start
+
+```php
+<?php
+
+$window = new Webview\Webview();
+$window->setTitle('Hello');
+$window->setSize(800, 600);
+$window->setHtml('<h1>Hello from PHP!</h1>');
+$window->run();
+```
+
 ## Features
 
 - Requires a 64-bit build of PHP 8.2 through 8.6.

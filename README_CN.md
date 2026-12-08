@@ -12,6 +12,18 @@ C 实现见 [`0.3.1` 标签](https://github.com/happystraw/php-ext-webview/tree/
 |---------|-------|-------|
 | ![Windows](https://github.com/user-attachments/assets/ecf8c335-b2ad-46cb-8083-9509525b0801) | ![macOS](https://github.com/user-attachments/assets/7521f6d6-bad0-41ea-80e7-0b8a27b9ea02) | ![Linux](https://github.com/user-attachments/assets/89c42bc8-b91c-4585-b362-1347b643bcb4) |
 
+## 快速开始
+
+```php
+<?php
+
+$window = new Webview\Webview();
+$window->setTitle('Hello');
+$window->setSize(800, 600);
+$window->setHtml('<h1>Hello from PHP!</h1>');
+$window->run();
+```
+
 ## 功能特性
 
 - 需要 64 位 PHP，支持 8.2 至 8.6。

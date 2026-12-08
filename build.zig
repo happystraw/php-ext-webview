@@ -104,7 +104,7 @@ pub fn build(b: *std.Build) void {
         run_tests_step.dependOn(&test_phpt_cmd.step);
 
         // Add examples
-        for ([_][]const u8{ "basic", "bind", "http_server", "window" }) |example| {
+        for ([_][]const u8{ "basic", "bind", "counter", "http_server", "window" }) |example| {
             const step_name = b.fmt("run-example-{s}", .{example});
             std.mem.replaceScalar(u8, step_name, '_', '-');
             const script = b.fmt("examples/{s}.php", .{example});

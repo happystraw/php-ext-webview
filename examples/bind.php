@@ -20,8 +20,7 @@ $w->setSize(480, 320, WebviewHint::NONE);
 $w->bind('add', function (string $id, array $args) use ($w, &$count): void {
     $num = $args[0] ?? 0;
     $count += $num;
-    // use $w->return() to return the result to the JavaScript side
-    $w->return($id, 0, \json_encode(['count' => $count]));
+    $w->respond($id, 0, json_encode(['count' => $count], JSON_THROW_ON_ERROR));
 }, WebviewBindMode::MANUAL);
 
 // AUTO mode
@@ -58,12 +57,12 @@ __halt_compiler();
         function say_hello() {
             const name = document.getElementById('name').value;
             window.hello(name).then(data => {
-                document.getElementById('result').innerHTML = data.message;
+                document.getElementById('result').textContent = data.message;
             });
         }
         function add_number(num) {
             window.add(num).then(data => {
-                document.getElementById('count').innerHTML = data.count;
+                document.getElementById('count').textContent = data.count;
             });
         }
     </script>
